@@ -1,0 +1,569 @@
+gtac-retroid probe
+utc: 2026-12-05T03:06:45Z
+source: live
+Steam login and config files are left unread.
+
+===== /etc/os-release =====
+NAME="Armada"
+VERSION="20261116.298ad1a"
+ID=armada
+ID_LIKE="fedora"
+VERSION_ID="44"
+BUILD_ID="20261116.298ad1a"
+PRETTY_NAME="Armada 20261116.298ad1a"
+DEFAULT_HOSTNAME=armada
+LOGO=armada-logo
+ANSI_COLOR="1"
+IMAGE_ID=armada
+IMAGE_VERSION="20261116.298ad1a"
+HOME_URL="https://armadaos.dev/"
+DOCUMENTATION_URL="https://armadaos.dev/"
+SUPPORT_URL="https://armadaos.dev/troubleshooting/frequently-asked-questions/"
+BUG_REPORT_URL="https://github.com/armada-os/armada/issues"
+
+===== uname -m =====
+command: uname -m
+aarch64
+exit: 0
+
+===== getconf PAGE_SIZE =====
+command: getconf PAGE_SIZE
+4096
+exit: 0
+
+===== getent passwd =====
+queried: armada
+command: getent passwd armada
+armada:x:1000:1000:armada game user:/var/home/armada:/bin/bash
+exit: 0
+
+===== XDG_SESSION_TYPE =====
+tty
+
+===== display mode =====
+method: wayland-info (wl_output, no arguments, read-only). Active mode flags include "current". KDE Plasma Wayland and Gamescope Wayland both publish wl_output.
+WAYLAND_DISPLAY=(unset, wayland-info default)
+command: wayland-info
+--- stderr ---
+failed to create display: No such file or directory
+exit: 255
+WAYLAND_DISPLAY=wayland-1
+command: wayland-info
+interface: 'wl_compositor',                              version:  6, name:  1
+interface: 'zwp_tablet_manager_v2',                      version:  2, name:  3
+interface: 'zwp_keyboard_shortcuts_inhibit_manager_v1',  version:  1, name:  4
+interface: 'xdg_session_manager_v1',                     version:  1, name:  5
+interface: 'zxdg_decoration_manager_v1',                 version:  2, name:  6
+interface: 'wp_viewporter',                              version:  1, name:  7
+interface: 'wp_security_context_manager_v1',             version:  1, name:  8
+interface: 'wp_fractional_scale_manager_v1',             version:  1, name:  9
+interface: 'wl_shm',                                     version:  2, name: 10
+	formats (fourcc):
+	0x34324752 = 'RG24'
+	0x34324742 = 'BG24'
+	0x48344258 = 'XB4H'
+	0x48344241 = 'AB4H'
+	0x38344258 = 'XB48'
+	0x38344241 = 'AB48'
+	0x30334258 = 'XB30'
+	0x30334241 = 'AB30'
+	0x30335258 = 'XR30'
+	0x30335241 = 'AR30'
+	0x56555958 = 'XYUV'
+	         1 = 'XR24'
+	         0 = 'AR24'
+interface: 'wl_seat',                                    version: 11, name: 11
+	name: seat0
+	capabilities: pointer keyboard touch
+	keyboard repeat rate: 25
+	keyboard repeat delay: 600
+interface: 'zwp_pointer_gestures_v1',                    version:  3, name: 12
+interface: 'zwp_pointer_constraints_v1',                 version:  1, name: 13
+interface: 'zwp_relative_pointer_manager_v1',            version:  1, name: 14
+interface: 'wl_data_device_manager',                     version:  3, name: 15
+interface: 'ext_data_control_manager_v1',                version:  1, name: 16
+interface: 'wp_cursor_shape_manager_v1',                 version:  2, name: 17
+interface: 'zwp_primary_selection_device_manager_v1',    version:  1, name: 18
+interface: 'org_kde_kwin_idle',                          version:  1, name: 19
+interface: 'zwp_idle_inhibit_manager_v1',                version:  1, name: 20
+interface: 'ext_idle_notifier_v1',                       version:  2, name: 21
+interface: 'org_kde_plasma_shell',                       version:  8, name: 22
+interface: 'org_kde_kwin_appmenu_manager',               version:  2, name: 23
+interface: 'org_kde_kwin_server_decoration_palette_manager', version:  1, name: 24
+interface: 'org_kde_plasma_window_management',           version: 21, name: 25
+interface: 'org_kde_plasma_virtual_desktop_management',  version:  4, name: 26
+interface: 'org_kde_plasma_activation_feedback',         version:  1, name: 27
+interface: 'org_kde_kwin_shadow_manager',                version:  2, name: 28
+interface: 'org_kde_kwin_dpms_manager',                  version:  1, name: 29
+interface: 'org_kde_kwin_server_decoration_manager',     version:  1, name: 30
+interface: 'kde_output_management_v2',                   version: 22, name: 31
+interface: 'kde_output_device_registry_v2',              version: 26, name: 32
+interface: 'zxdg_output_manager_v1',                     version:  3, name: 33
+	xdg_output_v1
+		output: 64
+		name: 'DSI-1'
+		description: 'Built-in Screen'
+		logical_x: 0, logical_y: 0
+		logical_width: 1280, logical_height: 720
+interface: 'wl_subcompositor',                           version:  1, name: 34
+interface: 'zxdg_exporter_v2',                           version:  1, name: 35
+interface: 'zxdg_importer_v2',                           version:  1, name: 36
+interface: 'xdg_activation_v1',                          version:  1, name: 39
+interface: 'kde_lockscreen_overlay_v1',                  version:  1, name: 40
+interface: 'wp_content_type_manager_v1',                 version:  1, name: 41
+interface: 'wp_tearing_control_manager_v1',              version:  1, name: 42
+interface: 'xdg_toplevel_drag_manager_v1',               version:  1, name: 43
+interface: 'xdg_toplevel_icon_manager_v1',               version:  1, name: 44
+interface: 'kde_screen_edge_manager_v1',                 version:  1, name: 45
+interface: 'wp_presentation',                            version:  2, name: 46
+	presentation clock id: 1 (CLOCK_MONOTONIC)
+interface: 'wp_color_manager_v1',                        version:  3, name: 47
+	supported rendering intents:
+		perceptual
+		relative
+		absolute
+		relative_bpc
+	supported features:
+		parametric
+		extended_target_volume
+		set_mastering_display_primaries
+		set_primaries
+		set_luminances
+		windows_scrgb
+	supported named transfer functions:
+		gamma22
+		st2084_pq
+		ext_linear
+		bt1886
+		hlg
+	supported named primaries:
+		srgb
+		pal_m
+		pal
+		ntsc
+		generic_film
+		bt2020
+		cie1931_xyz
+		dci_p3
+		display_p3
+		adobe_rgb
+	output: 64
+		image description id: 2
+		primaries (xy):
+			 red: 0.640000 0.330000 green: 0.300000 0.600000
+			blue: 0.150000 0.060000 white: 0.312700 0.329000
+		primaries_named: srgb
+		tf_named: gamma22
+		luminances (cd/m²): min 0.0100 max 200 reference 200
+		target primaries (xy):
+			 red: 0.640000 0.330000 green: 0.300000 0.600000
+			blue: 0.150000 0.060000 white: 0.312700 0.329000
+		target_luminances (cd/m²): min 0.0100 max 373
+		max_cll (cd/m²): 373
+		max_fall (cd/m²): 373
+interface: 'xdg_wm_dialog_v1',                           version:  1, name: 48
+interface: 'kde_external_brightness_v1',                 version:  3, name: 49
+interface: 'wp_alpha_modifier_v1',                       version:  1, name: 50
+interface: 'wl_fixes',                                   version:  1, name: 51
+interface: 'wp_fifo_manager_v1',                         version:  1, name: 52
+interface: 'wp_single_pixel_buffer_manager_v1',          version:  1, name: 53
+interface: 'xdg_toplevel_tag_manager_v1',                version:  1, name: 54
+interface: 'wp_color_representation_manager_v1',         version:  1, name: 55
+	supported alpha modes:
+		premultiplied alpha in electrical values
+	supported matrix coefficients and ranges:
+		identity, full range
+		bt601, limited range
+		bt601, full range
+		bt709, limited range
+		bt709, full range
+		bt2020, limited range
+		bt2020, full range
+interface: 'wp_pointer_warp_v1',                         version:  1, name: 56
+interface: 'ext_background_effect_manager_v1',           version:  1, name: 57
+interface: 'org_kde_kwin_fake_input',                    version:  6, name: 58
+interface: 'zwp_linux_dmabuf_v1',                        version:  6, name: 59
+	main device: 0xE280 (/dev/dri/card1 or /dev/dri/renderD128)
+	tranche
+		target device: 0xE280 (/dev/dri/card1 or /dev/dri/renderD128)
+		flags: none
+		formats (fourcc) and modifiers (names):
+		0x31315559 = 'YU11'; 0x0000000000000000 = LINEAR
+		0x31315559 = 'YU11'; 0x00ffffffffffffff = INVALID
+		0x36314752 = 'RG16'; 0x0000000000000000 = LINEAR
+		0x36314752 = 'RG16'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x36314752 = 'RG16'; 0x0500000000000003 = QCOM_TILED3
+		0x36314752 = 'RG16'; 0x00ffffffffffffff = INVALID
+		0x36315659 = 'YV16'; 0x0000000000000000 = LINEAR
+		0x36315659 = 'YV16'; 0x00ffffffffffffff = INVALID
+		0x48202052 = 'R  H'; 0x0000000000000000 = LINEAR
+		0x48202052 = 'R  H'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x48202052 = 'R  H'; 0x0500000000000003 = QCOM_TILED3
+		0x48202052 = 'R  H'; 0x00ffffffffffffff = INVALID
+		0x46384241 = 'AB8F'; 0x0000000000000000 = LINEAR
+		0x46384241 = 'AB8F'; 0x0500000000000003 = QCOM_TILED3
+		0x46384241 = 'AB8F'; 0x00ffffffffffffff = INVALID
+		0x38344742 = 'BG48'; 0x0000000000000000 = LINEAR
+		0x38344742 = 'BG48'; 0x00ffffffffffffff = INVALID
+		0x32315241 = 'AR12'; 0x0000000000000000 = LINEAR
+		0x32315241 = 'AR12'; 0x0500000000000003 = QCOM_TILED3
+		0x32315241 = 'AR12'; 0x00ffffffffffffff = INVALID
+		0x36313253 = 'S216'; 0x0000000000000000 = LINEAR
+		0x36313253 = 'S216'; 0x00ffffffffffffff = INVALID
+		0x36313259 = 'Y216'; 0x0000000000000000 = LINEAR
+		0x36313259 = 'Y216'; 0x00ffffffffffffff = INVALID
+		0x36313050 = 'P016'; 0x0000000000000000 = LINEAR
+		0x36313050 = 'P016'; 0x00ffffffffffffff = INVALID
+		0x34325559 = 'YU24'; 0x0000000000000000 = LINEAR
+		0x34325559 = 'YU24'; 0x00ffffffffffffff = INVALID
+		0x30313459 = 'Y410'; 0x0000000000000000 = LINEAR
+		0x30313459 = 'Y410'; 0x00ffffffffffffff = INVALID
+		0x32313259 = 'Y212'; 0x0000000000000000 = LINEAR
+		0x32313259 = 'Y212'; 0x00ffffffffffffff = INVALID
+		0x31315659 = 'YV11'; 0x0000000000000000 = LINEAR
+		0x31315659 = 'YV11'; 0x00ffffffffffffff = INVALID
+		0x38344241 = 'AB48'; 0x0000000000000000 = LINEAR
+		0x38344241 = 'AB48'; 0x0500000000000003 = QCOM_TILED3
+		0x38344241 = 'AB48'; 0x00ffffffffffffff = INVALID
+		0x32313253 = 'S212'; 0x0000000000000000 = LINEAR
+		0x32313253 = 'S212'; 0x00ffffffffffffff = INVALID
+		0x32314241 = 'AB12'; 0x0000000000000000 = LINEAR
+		0x32314241 = 'AB12'; 0x0500000000000003 = QCOM_TILED3
+		0x32314241 = 'AB12'; 0x00ffffffffffffff = INVALID
+		0x32315659 = 'YV12'; 0x0000000000000000 = LINEAR
+		0x32315659 = 'YV12'; 0x00ffffffffffffff = INVALID
+		0x36313459 = 'Y416'; 0x0000000000000000 = LINEAR
+		0x36313459 = 'Y416'; 0x00ffffffffffffff = INVALID
+		0x34324742 = 'BG24'; 0x0000000000000000 = LINEAR
+		0x34324742 = 'BG24'; 0x00ffffffffffffff = INVALID
+		0x48344241 = 'AB4H'; 0x0000000000000000 = LINEAR
+		0x48344241 = 'AB4H'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x48344241 = 'AB4H'; 0x0500000000000003 = QCOM_TILED3
+		0x48344241 = 'AB4H'; 0x00ffffffffffffff = INVALID
+		0x36313453 = 'S416'; 0x0000000000000000 = LINEAR
+		0x36313453 = 'S416'; 0x00ffffffffffffff = INVALID
+		0x38344258 = 'XB48'; 0x0000000000000000 = LINEAR
+		0x38344258 = 'XB48'; 0x0500000000000003 = QCOM_TILED3
+		0x38344258 = 'XB48'; 0x00ffffffffffffff = INVALID
+		0x35315241 = 'AR15'; 0x0000000000000000 = LINEAR
+		0x35315241 = 'AR15'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x35315241 = 'AR15'; 0x0500000000000003 = QCOM_TILED3
+		0x35315241 = 'AR15'; 0x00ffffffffffffff = INVALID
+		0x30313053 = 'S010'; 0x0000000000000000 = LINEAR
+		0x30313053 = 'S010'; 0x00ffffffffffffff = INVALID
+		0x46205247 = 'GR F'; 0x0000000000000000 = LINEAR
+		0x46205247 = 'GR F'; 0x0500000000000003 = QCOM_TILED3
+		0x46205247 = 'GR F'; 0x00ffffffffffffff = INVALID
+		0x38385247 = 'GR88'; 0x0000000000000000 = LINEAR
+		0x38385247 = 'GR88'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x38385247 = 'GR88'; 0x0500000000000003 = QCOM_TILED3
+		0x38385247 = 'GR88'; 0x00ffffffffffffff = INVALID
+		0x36313053 = 'S016'; 0x0000000000000000 = LINEAR
+		0x36313053 = 'S016'; 0x00ffffffffffffff = INVALID
+		0x34325659 = 'YV24'; 0x0000000000000000 = LINEAR
+		0x34325659 = 'YV24'; 0x00ffffffffffffff = INVALID
+		0x32313459 = 'Y412'; 0x0000000000000000 = LINEAR
+		0x32313459 = 'Y412'; 0x00ffffffffffffff = INVALID
+		0x32335247 = 'GR32'; 0x0000000000000000 = LINEAR
+		0x32335247 = 'GR32'; 0x0500000000000003 = QCOM_TILED3
+		0x32335247 = 'GR32'; 0x00ffffffffffffff = INVALID
+		0x30313253 = 'S210'; 0x0000000000000000 = LINEAR
+		0x30313253 = 'S210'; 0x00ffffffffffffff = INVALID
+		0x32313453 = 'S412'; 0x0000000000000000 = LINEAR
+		0x32313453 = 'S412'; 0x00ffffffffffffff = INVALID
+		0x34324752 = 'RG24'; 0x0000000000000000 = LINEAR
+		0x34324752 = 'RG24'; 0x00ffffffffffffff = INVALID
+		0x46524742 = 'BGRF'; 0x0000000000000000 = LINEAR
+		0x46524742 = 'BGRF'; 0x00ffffffffffffff = INVALID
+		0x36315559 = 'YU16'; 0x0000000000000000 = LINEAR
+		0x36315559 = 'YU16'; 0x00ffffffffffffff = INVALID
+		0x30313259 = 'Y210'; 0x0000000000000000 = LINEAR
+		0x30313259 = 'Y210'; 0x00ffffffffffffff = INVALID
+		0x46202052 = 'R  F'; 0x0000000000000000 = LINEAR
+		0x46202052 = 'R  F'; 0x0500000000000003 = QCOM_TILED3
+		0x46202052 = 'R  F'; 0x00ffffffffffffff = INVALID
+		0x20363152 = 'R16 '; 0x0000000000000000 = LINEAR
+		0x20363152 = 'R16 '; 0x0500000000000003 = QCOM_TILED3
+		0x20363152 = 'R16 '; 0x00ffffffffffffff = INVALID
+		0x32315559 = 'YU12'; 0x0000000000000000 = LINEAR
+		0x32315559 = 'YU12'; 0x00ffffffffffffff = INVALID
+		0x32313053 = 'S012'; 0x0000000000000000 = LINEAR
+		0x32313053 = 'S012'; 0x00ffffffffffffff = INVALID
+		0x48344258 = 'XB4H'; 0x0000000000000000 = LINEAR
+		0x48344258 = 'XB4H'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x48344258 = 'XB4H'; 0x0500000000000003 = QCOM_TILED3
+		0x48344258 = 'XB4H'; 0x00ffffffffffffff = INVALID
+		0x39565559 = 'YUV9'; 0x0000000000000000 = LINEAR
+		0x39565559 = 'YUV9'; 0x00ffffffffffffff = INVALID
+		0x39555659 = 'YVU9'; 0x0000000000000000 = LINEAR
+		0x39555659 = 'YVU9'; 0x00ffffffffffffff = INVALID
+		0x35314241 = 'AB15'; 0x0000000000000000 = LINEAR
+		0x35314241 = 'AB15'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x35314241 = 'AB15'; 0x0500000000000003 = QCOM_TILED3
+		0x35314241 = 'AB15'; 0x00ffffffffffffff = INVALID
+		0x48524742 = 'BGRH'; 0x0000000000000000 = LINEAR
+		0x48524742 = 'BGRH'; 0x00ffffffffffffff = INVALID
+		0x32313050 = 'P012'; 0x0000000000000000 = LINEAR
+		0x32313050 = 'P012'; 0x00ffffffffffffff = INVALID
+		0x30333050 = 'P030'; 0x0000000000000000 = LINEAR
+		0x30333050 = 'P030'; 0x00ffffffffffffff = INVALID
+		0x20203852 = 'R8  '; 0x0000000000000000 = LINEAR
+		0x20203852 = 'R8  '; 0x0500000000000003 = QCOM_TILED3
+		0x20203852 = 'R8  '; 0x00ffffffffffffff = INVALID
+		0x30313453 = 'S410'; 0x0000000000000000 = LINEAR
+		0x30313453 = 'S410'; 0x00ffffffffffffff = INVALID
+		0x48205247 = 'GR H'; 0x0000000000000000 = LINEAR
+		0x48205247 = 'GR H'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x48205247 = 'GR H'; 0x0500000000000003 = QCOM_TILED3
+		0x48205247 = 'GR H'; 0x00ffffffffffffff = INVALID
+	tranche
+		target device: 0xE280 (/dev/dri/card1 or /dev/dri/renderD128)
+		flags: none
+		formats (fourcc) and modifiers (names):
+		0x34324142 = 'BA24'; 0x0000000000000000 = LINEAR
+		0x34324142 = 'BA24'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x34324142 = 'BA24'; 0x0500000000000003 = QCOM_TILED3
+		0x34324142 = 'BA24'; 0x00ffffffffffffff = INVALID
+		0x56595559 = 'YUYV'; 0x0000000000000000 = LINEAR
+		0x56595559 = 'YUYV'; 0x0500000000000003 = QCOM_TILED3
+		0x56595559 = 'YUYV'; 0x00ffffffffffffff = INVALID
+		0x3136564e = 'NV61'; 0x0000000000000000 = LINEAR
+		0x3136564e = 'NV61'; 0x00ffffffffffffff = INVALID
+		0x56555958 = 'XYUV'; 0x0000000000000000 = LINEAR
+		0x56555958 = 'XYUV'; 0x00ffffffffffffff = INVALID
+		0x34325258 = 'XR24'; 0x0000000000000000 = LINEAR
+		0x34325258 = 'XR24'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x34325258 = 'XR24'; 0x0500000000000003 = QCOM_TILED3
+		0x34325258 = 'XR24'; 0x00ffffffffffffff = INVALID
+		0x34324258 = 'XB24'; 0x0000000000000000 = LINEAR
+		0x34324258 = 'XB24'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x34324258 = 'XB24'; 0x0500000000000003 = QCOM_TILED3
+		0x34324258 = 'XB24'; 0x00ffffffffffffff = INVALID
+		0x59555956 = 'VYUY'; 0x0000000000000000 = LINEAR
+		0x59555956 = 'VYUY'; 0x00ffffffffffffff = INVALID
+		0x3234564e = 'NV42'; 0x0000000000000000 = LINEAR
+		0x3234564e = 'NV42'; 0x00ffffffffffffff = INVALID
+		0x34325852 = 'RX24'; 0x0000000000000000 = LINEAR
+		0x34325852 = 'RX24'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x34325852 = 'RX24'; 0x0500000000000003 = QCOM_TILED3
+		0x34325852 = 'RX24'; 0x00ffffffffffffff = INVALID
+		0x55595659 = 'YVYU'; 0x0000000000000000 = LINEAR
+		0x55595659 = 'YVYU'; 0x00ffffffffffffff = INVALID
+		0x3231564e = 'NV12'; 0x0000000000000000 = LINEAR
+		0x3231564e = 'NV12'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x3231564e = 'NV12'; 0x0500000000000003 = QCOM_TILED3
+		0x3231564e = 'NV12'; 0x00ffffffffffffff = INVALID
+		0x34324152 = 'RA24'; 0x0000000000000000 = LINEAR
+		0x34324152 = 'RA24'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x34324152 = 'RA24'; 0x0500000000000003 = QCOM_TILED3
+		0x34324152 = 'RA24'; 0x00ffffffffffffff = INVALID
+		0x59565955 = 'UYVY'; 0x0000000000000000 = LINEAR
+		0x59565955 = 'UYVY'; 0x00ffffffffffffff = INVALID
+		0x34324241 = 'AB24'; 0x0000000000000000 = LINEAR
+		0x34324241 = 'AB24'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x34324241 = 'AB24'; 0x0500000000000003 = QCOM_TILED3
+		0x34324241 = 'AB24'; 0x00ffffffffffffff = INVALID
+		0x56555941 = 'AYUV'; 0x0000000000000000 = LINEAR
+		0x56555941 = 'AYUV'; 0x00ffffffffffffff = INVALID
+		0x3132564e = 'NV21'; 0x0000000000000000 = LINEAR
+		0x3132564e = 'NV21'; 0x00ffffffffffffff = INVALID
+		0x3631564e = 'NV16'; 0x0000000000000000 = LINEAR
+		0x3631564e = 'NV16'; 0x00ffffffffffffff = INVALID
+		0x34325842 = 'BX24'; 0x0000000000000000 = LINEAR
+		0x34325842 = 'BX24'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x34325842 = 'BX24'; 0x0500000000000003 = QCOM_TILED3
+		0x34325842 = 'BX24'; 0x00ffffffffffffff = INVALID
+		0x34325241 = 'AR24'; 0x0000000000000000 = LINEAR
+		0x34325241 = 'AR24'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x34325241 = 'AR24'; 0x0500000000000003 = QCOM_TILED3
+		0x34325241 = 'AR24'; 0x00ffffffffffffff = INVALID
+		0x3432564e = 'NV24'; 0x0000000000000000 = LINEAR
+		0x3432564e = 'NV24'; 0x00ffffffffffffff = INVALID
+	tranche
+		target device: 0xE280 (/dev/dri/card1 or /dev/dri/renderD128)
+		flags: none
+		formats (fourcc) and modifiers (names):
+		0x30335241 = 'AR30'; 0x0000000000000000 = LINEAR
+		0x30335241 = 'AR30'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x30335241 = 'AR30'; 0x0500000000000003 = QCOM_TILED3
+		0x30335241 = 'AR30'; 0x00ffffffffffffff = INVALID
+		0x30334241 = 'AB30'; 0x0000000000000000 = LINEAR
+		0x30334241 = 'AB30'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x30334241 = 'AB30'; 0x0500000000000003 = QCOM_TILED3
+		0x30334241 = 'AB30'; 0x00ffffffffffffff = INVALID
+		0x30313050 = 'P010'; 0x0000000000000000 = LINEAR
+		0x30313050 = 'P010'; 0x00ffffffffffffff = INVALID
+		0x30335258 = 'XR30'; 0x0000000000000000 = LINEAR
+		0x30335258 = 'XR30'; 0x0500000000000001 = QCOM_COMPRESSED
+		0x30335258 = 'XR30'; 0x0500000000000003 = QCOM_TILED3
+		0x30335258 = 'XR30'; 0x00ffffffffffffff = INVALID
+interface: 'xdg_wm_base',                                version:  6, name: 61
+interface: 'zwlr_layer_shell_v1',                        version:  5, name: 62
+interface: 'org_kde_kwin_keystate',                      version:  5, name: 63
+interface: 'wl_output',                                  version:  4, name: 64
+	name: DSI-1
+	description: Built-in Screen
+	x: 0, y: 0, scale: 2,
+	physical_width: 120 mm, physical_height: 68 mm,
+	make: '', model: 'DSI-1',
+	subpixel_orientation: unknown, output_transform: 90°,
+	mode:
+		width: 1080 px, height: 1920 px, refresh: 120.000 Hz,
+		flags: current
+interface: 'wp_drm_lease_device_v1',                     version:  1, name: 65
+	path: /dev/dri/card1
+interface: 'kde_output_order_v1',                        version:  1, name: 66
+interface: 'wp_linux_drm_syncobj_manager_v1',            version:  1, name: 67
+interface: 'zwp_text_input_manager_v2',                  version:  1, name: 68
+interface: 'zwp_text_input_manager_v3',                  version:  2, name: 69
+interface: 'zkde_screencast_unstable_v1',                version:  6, name: 70
+interface: 'org_kde_kwin_slide_manager',                 version:  1, name: 71
+interface: 'xdg_system_bell_v1',                         version:  1, name: 72
+exit: 0
+
+===== vulkaninfo --summary =====
+command: vulkaninfo --summary
+==========
+VULKANINFO
+==========
+
+Vulkan Instance Version: 1.4.341
+
+
+Instance Extensions: count = 26
+-------------------------------
+VK_EXT_acquire_drm_display             : extension revision 1
+VK_EXT_acquire_xlib_display            : extension revision 1
+VK_EXT_debug_report                    : extension revision 10
+VK_EXT_debug_utils                     : extension revision 2
+VK_EXT_direct_mode_display             : extension revision 1
+VK_EXT_display_surface_counter         : extension revision 1
+VK_EXT_headless_surface                : extension revision 1
+VK_EXT_layer_settings                  : extension revision 2
+VK_EXT_surface_maintenance1            : extension revision 1
+VK_EXT_swapchain_colorspace            : extension revision 5
+VK_KHR_device_group_creation           : extension revision 1
+VK_KHR_display                         : extension revision 23
+VK_KHR_external_fence_capabilities     : extension revision 1
+VK_KHR_external_memory_capabilities    : extension revision 1
+VK_KHR_external_semaphore_capabilities : extension revision 1
+VK_KHR_get_display_properties2         : extension revision 1
+VK_KHR_get_physical_device_properties2 : extension revision 2
+VK_KHR_get_surface_capabilities2       : extension revision 1
+VK_KHR_portability_enumeration         : extension revision 1
+VK_KHR_surface                         : extension revision 25
+VK_KHR_surface_maintenance1            : extension revision 1
+VK_KHR_surface_protected_capabilities  : extension revision 1
+VK_KHR_wayland_surface                 : extension revision 6
+VK_KHR_xcb_surface                     : extension revision 6
+VK_KHR_xlib_surface                    : extension revision 6
+VK_LUNARG_direct_driver_loading        : extension revision 1
+
+Instance Layers: count = 9
+--------------------------
+VK_LAYER_FROG_gamescope_wsi_aarch64  Gamescope WSI (XWayland Bypass) Layer (aarch64) 1.3.221  version 1
+VK_LAYER_LS_frame_generation         Lossless Scaling frame generation layer         1.4.313  version 1
+VK_LAYER_MANGOHUD_overlay_aarch64    Vulkan Hud Overlay                              1.3.0    version 1
+VK_LAYER_MESA_device_select          Linux device selection layer                    1.4.303  version 1
+VK_LAYER_VALVE_steam_fossilize_32    Steam Pipeline Caching Layer                    1.3.207  version 1
+VK_LAYER_VALVE_steam_fossilize_64    Steam Pipeline Caching Layer                    1.3.207  version 1
+VK_LAYER_VALVE_steam_fossilize_arm64 Steam Pipeline Caching Layer                    1.3.207  version 1
+VK_LAYER_VALVE_steam_overlay_32      Steam Overlay Layer                             1.3.207  version 1
+VK_LAYER_VALVE_steam_overlay_64      Steam Overlay Layer                             1.3.207  version 1
+
+Devices:
+========
+GPU0:
+	apiVersion         = 1.4.363
+	driverVersion      = 26.3.0
+	vendorID           = 0x5143
+	deviceID           = 0x43050a01
+	deviceType         = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+	deviceName         = Turnip Adreno (TM) 740
+	driverID           = DRIVER_ID_MESA_TURNIP
+	driverName         = turnip Mesa driver
+	driverInfo         = Mesa 26.3.0
+	conformanceVersion = 1.4.6.1
+GPU1:
+	apiVersion         = 1.4.363
+	driverVersion      = 26.3.0
+	vendorID           = 0x10005
+	deviceID           = 0x0000
+	deviceType         = PHYSICAL_DEVICE_TYPE_CPU
+	deviceName         = llvmpipe (LLVM 22.1.8, 128 bits)
+	driverID           = DRIVER_ID_MESA_LLVMPIPE
+	driverName         = llvmpipe
+	driverInfo         = Mesa 26.3.0 (LLVM 22.1.8)
+	conformanceVersion = 1.3.1.1
+--- stderr ---
+WARNING: [Loader Message] Code 0 : terminator_CreateInstance: Received return code -9 from call to vkCreateInstance in ICD /usr/lib64/libvulkan_dzn.so. Skipping this driver.
+'DISPLAY' environment variable not set... skipping surface info
+WARNING: [Loader Message] Code 0 : ICD for selected physical device does not export vkGetPhysicalDeviceDisplayPlanePropertiesKHR!
+WARNING: [Loader Message] Code 0 : ICD for selected physical device does not export vkGetPhysicalDeviceDisplayPropertiesKHR!
+exit: 0
+
+===== VK_EXT_map_memory_placed =====
+check: VK_EXT_map_memory_placed. vulkaninfo --summary does not always list device extensions, so a second read-only vulkaninfo run is scanned for this name. The full dump is not written here.
+scan-exit: 0
+result: yes
+	VK_EXT_map_memory_placed                            : extension revision 1
+
+===== inputplumber device 0 targets list =====
+--- inputplumber --version ---
+command: inputplumber --version
+inputplumber 0.83.0
+exit: 0
+--- inputplumber device 0 targets list ---
+command: inputplumber device 0 targets list
+╭──────────┬───────────────────────────────────────────────────────────────────╮
+│ Target Devices                                                               │
+├──────────┼───────────────────────────────────────────────────────────────────┤
+│ Id       │ Name                                                              │
+├──────────┼───────────────────────────────────────────────────────────────────┤
+│ keyboard │ InputPlumber Keyboard                                             │
+├──────────┼───────────────────────────────────────────────────────────────────┤
+│ ds5-edge │ Sony Interactive Entertainment DualSense Edge Wireless Controller │
+├──────────┼───────────────────────────────────────────────────────────────────┤
+│ mouse    │ InputPlumber Mouse                                                │
+╰──────────┴───────────────────────────────────────────────────────────────────╯
+exit: 0
+
+===== proton and fex =====
+Proton and FEX paths from PATH and Steam compatibilitytools.d. The proton program is not executed. Steam login and config files are left unread.
+PATH:
+/usr/bin/FEX
+  --version:
+command: /usr/bin/FEX --version
+--- stderr ---
+--version: command not found
+exit: 248
+/usr/bin/FEXBash
+/usr/bin/FEXRootFSFetcher
+/usr/bin/FEXServer
+compatibilitytools:
+/usr/share/steam/compatibilitytools.d/proton-cachyos-11.0-arm64/proton
+  version: 1791145021 cachyos-11.0-20261005-slr
+/var/home/armada/.local/share/Steam/compatibilitytools.d/GE-Proton11-7-ESO-BNet-arm64/proton
+  version: 1789520806 GE-Proton11-7-ESO-BNet-arm64-v0.4.0
+/var/home/armada/.local/share/Steam/compatibilitytools.d/Proton-CachyOS Latest-arm64/proton
+  version: 1792526967 cachyos-11.0-20261015-slr
+/var/home/armada/.local/share/Steam/compatibilitytools.d/Proton-GE Latest-aarch64/proton
+  version: 1792433767 GE-Proton11-11
+/var/home/armada/.steam/root/compatibilitytools.d/GE-Proton11-7-ESO-BNet-arm64/proton
+  version: 1789520806 GE-Proton11-7-ESO-BNet-arm64-v0.4.0
+/var/home/armada/.steam/root/compatibilitytools.d/Proton-CachyOS Latest-arm64/proton
+  version: 1792526967 cachyos-11.0-20261015-slr
+/var/home/armada/.steam/root/compatibilitytools.d/Proton-GE Latest-aarch64/proton
+  version: 1792433767 GE-Proton11-11
+/var/home/armada/.steam/steam/compatibilitytools.d/GE-Proton11-7-ESO-BNet-arm64/proton
+  version: 1789520806 GE-Proton11-7-ESO-BNet-arm64-v0.4.0
+/var/home/armada/.steam/steam/compatibilitytools.d/Proton-CachyOS Latest-arm64/proton
+  version: 1792526967 cachyos-11.0-20261015-slr
+/var/home/armada/.steam/steam/compatibilitytools.d/Proton-GE Latest-aarch64/proton
+  version: 1792433767 GE-Proton11-11
+fex directories:
+(none found)
+
+===== missing =====
+none
+log file: /var/home/armada/gtac-retroid-probe-20261205T030645Z-25357.log

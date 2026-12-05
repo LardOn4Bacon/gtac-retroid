@@ -216,6 +216,73 @@ fi
 
 rm -rf "${vulkan_tmp}" "${display_tmp}"
 
+device_log="tests/fixtures/probe/device-20261205.log"
+[[ -f ${device_log} ]] || fail "device probe log is missing"
+require_line "${device_log}" "===== /etc/os-release ====="
+require_line "${device_log}" "aarch64"
+require_line "${device_log}" "4096"
+require_line "${device_log}" "/var/home/armada"
+require_line "${device_log}" "name: DSI-1"
+require_line "${device_log}" "width: 1080 px, height: 1920 px, refresh: 120.000 Hz"
+require_line "${device_log}" "output_transform: 90°"
+require_line "${device_log}" "scale: 2"
+require_line "${device_log}" "physical_width: 120 mm, physical_height: 68 mm"
+require_line "${device_log}" "Turnip Adreno (TM) 740"
+require_line "${device_log}" "Mesa 26.3.0"
+require_line "${device_log}" "result: yes"
+require_line "${device_log}" "inputplumber 0.83.0"
+require_line "${device_log}" "ds5-edge"
+require_line "${device_log}" "/usr/bin/FEX"
+require_line "${device_log}" "proton-cachyos-11.0-arm64"
+require_in_section "${device_log}" "===== missing =====" "none"
+if grep -E -q 'deviceUUID|driverUUID' "${device_log}"; then
+  fail "device log still contains a Vulkan UUID line"
+fi
+
+socket_tmp=$(mktemp -d)
+cp -a tests/fixtures/probe/complete/. "${socket_tmp}/"
+printf 'wayland-1\n' >"${socket_tmp}/wayland-sockets"
+bash scripts/probe.sh --fixture "${socket_tmp}" >/tmp/probe-socket-first.txt
+socket_log=$(sed -n 's/^log file: //p' /tmp/probe-socket-first.txt)
+require_line "${socket_log}" "WAYLAND_DISPLAY=wayland-1"
+if grep -F -q 'WAYLAND_DISPLAY=(unset, wayland-info default)' "${socket_log}"; then
+  fail "socket fixture still tried the default display first"
+fi
+rm -rf "${socket_tmp}"
+
+fex_bin=$(mktemp -d)
+fex_home=$(mktemp -d)
+cat >"${fex_bin}/FEX" <<'EOF'
+#!/bin/sh
+printf 'fex-ran:%s\n' "$*" >>"${FEX_MARKER}"
+exit 248
+EOF
+cat >"${fex_bin}/FEXServer" <<'EOF'
+#!/bin/sh
+if [ "$1" = "-v" ]; then
+  printf 'FEX-Emu (fixture)\n'
+  exit 0
+fi
+printf 'fexserver-ran:%s\n' "$*" >>"${FEX_MARKER}"
+exit 1
+EOF
+chmod +x "${fex_bin}/FEX" "${fex_bin}/FEXServer"
+fex_marker=$(mktemp)
+: >"${fex_marker}"
+HOME="${fex_home}" PATH="${fex_bin}:/usr/bin:/bin" FEX_MARKER="${fex_marker}" \
+  bash scripts/probe.sh >/tmp/probe-fex-version.txt || true
+fex_log=$(sed -n 's/^log file: //p' /tmp/probe-fex-version.txt)
+require_line "${fex_log}" "version command: FEXServer -v"
+require_line "${fex_log}" "FEX-Emu (fixture)"
+if grep -F -q 'fex-ran:' "${fex_marker}"; then
+  fail "probe executed FEX"
+fi
+if grep -F -q -- '--version' "${fex_log}"; then
+  fail "probe log still records an FEX --version query"
+fi
+rm -rf "${fex_bin}" "${fex_home}"
+rm -f "${fex_marker}"
+
 if [[ -n ${GITHUB_ACTIONS:-} ]]; then
   dirty=$(git status --porcelain)
   if [[ -n ${dirty} ]]; then

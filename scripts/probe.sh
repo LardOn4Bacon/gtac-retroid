@@ -20,8 +20,11 @@
 # session compositor creates a wl_output for its scanout.
 #
 # When WAYLAND_DISPLAY is unset (an SSH login that did not import the
-# session), each wayland-* and gamescope-* socket in XDG_RUNTIME_DIR, or
-# /run/user/<uid> when that variable is unset, is queried the same way.
+# session), sockets are listed first. wayland-info is then run with
+# WAYLAND_DISPLAY set to each wayland-* or gamescope-* socket in
+# XDG_RUNTIME_DIR, or /run/user/<uid> when that variable is unset. The
+# default display, which fails over SSH before any socket is known, is
+# queried only when that directory has no such socket.
 #
 # If wayland-info is not installed, that command is recorded as missing and
 # the script still tries, in order:
@@ -42,9 +45,12 @@
 # userdata/ or config/. Proton and FEX are found by file name on PATH and
 # under the usual Steam compatibilitytools.d directories (plus the FEX
 # library directories). A sibling file named "version" next to a proton
-# launcher is read. The proton program is not executed. Extra Steam library
-# folders are not scanned, because locating them means reading Steam's
-# library config.
+# launcher is read. The proton program is not executed. `FEX` treats its
+# arguments as a guest program, so `FEX --version` is not a version query
+# on current FEX (the 2026-12-05 device run exited 248). The version string
+# is read with `FEXServer -v` or `FEXGetConfig --version`, which print and
+# exit. Extra Steam library folders are not scanned, because locating them
+# means reading Steam's library config.
 #
 # --fixture DIR reads sample command output from that directory instead of
 # the live system, so CI can run the script. The log file still goes under
@@ -60,7 +66,8 @@
 #   inputplumber-version (optional), inputplumber-targets,
 #   proton-fex-paths (optional; absent means none found).
 #
-# Device behavior: untested on device.
+# A device run on 2026-12-05 is saved, with device UUIDs removed, in
+# tests/fixtures/probe/device-20261205.log.
 
 # pipefail is on so a failing pipeline is visible in $?.
 # set -e is off so one missing command cannot skip later checks.
@@ -78,6 +85,7 @@ binary_names=(
   FEXInterpreter
   FEXServer
   FEXRootFSFetcher
+  FEXGetConfig
   fex
 )
 
@@ -388,19 +396,19 @@ prepare_capture_files() {
 }
 
 probe_display_live() {
-  local display_ok=0 queried=" " name primary
+  local display_ok=0 queried=" " name
   printf '%s\n' \
-    'method: wayland-info (wl_output, no arguments, read-only). Active mode flags include "current". KDE Plasma Wayland and Gamescope Wayland both publish wl_output.'
+    'method: wayland-info (wl_output, no arguments, read-only). Active mode flags include "current". KDE Plasma Wayland and Gamescope Wayland both publish wl_output. When WAYLAND_DISPLAY is unset, discovered sockets are queried before the default display.'
   if ! command -v wayland-info >/dev/null 2>&1; then
     note_missing_command wayland-info
   elif ! prepare_capture_files; then
     printf 'mktemp failed\n'
   else
-    primary=${WAYLAND_DISPLAY:-}
-    query_wayland_info "${primary}"
-    queried+="${primary:-default} "
-    if [[ ${last_rc} -eq 0 ]]; then
-      display_ok=1
+    if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+      query_wayland_info "${WAYLAND_DISPLAY}"
+      if [[ ${last_rc} -eq 0 ]]; then
+        display_ok=1
+      fi
     else
       while IFS= read -r name; do
         [[ -n ${name} ]] || continue
@@ -414,6 +422,12 @@ probe_display_live() {
           break
         fi
       done < <(discover_wayland_sockets || true)
+      if [[ ${display_ok} -eq 0 && ${queried} == " " ]]; then
+        query_wayland_info ""
+        if [[ ${last_rc} -eq 0 ]]; then
+          display_ok=1
+        fi
+      fi
     fi
   fi
 
@@ -475,7 +489,14 @@ probe_display() {
   section "display mode"
   if in_fixture; then
     printf '%s\n' \
-      'method: wayland-info (wl_output, no arguments, read-only). Active mode flags include "current". KDE Plasma Wayland and Gamescope Wayland both publish wl_output.'
+      'method: wayland-info (wl_output, no arguments, read-only). Active mode flags include "current". KDE Plasma Wayland and Gamescope Wayland both publish wl_output. When WAYLAND_DISPLAY is unset, discovered sockets are queried before the default display.'
+    if [[ -f ${fixture}/wayland-sockets ]]; then
+      local socket_name
+      while IFS= read -r socket_name || [[ -n ${socket_name} ]]; do
+        [[ -n ${socket_name} ]] || continue
+        printf 'WAYLAND_DISPLAY=%s\n' "${socket_name}"
+      done <"${fixture}/wayland-sockets"
+    fi
     if [[ -f ${fixture}/wayland-info ]]; then
       printf -- '--- wayland-info ---\n'
       cat -- "${fixture}/wayland-info"
@@ -650,7 +671,8 @@ search_tree() {
     \( -type d \( -name config -o -name userdata \) -prune \) -o \
     \( \( -type f -o -type l \) \
       \( -name proton -o -name FEX -o -name FEXBash -o -name FEXInterpreter \
-        -o -name FEXServer -o -name FEXRootFSFetcher -o -name fex \) \
+        -o -name FEXServer -o -name FEXRootFSFetcher -o -name FEXGetConfig \
+        -o -name fex \) \
       -print0 \))
 }
 
@@ -689,13 +711,16 @@ describe_path() {
     fi
     return 0
   fi
-  if [[ ${base} == FEX || ${base} == FEXInterpreter ]]; then
-    if [[ -x ${path} ]]; then
-      printf '  --version:\n'
-      run_existing 15 "${path}" --version || true
-    else
-      printf '  not executable\n'
-    fi
+  # FEX and FEXBash treat argv as the guest program. FEX --version is the
+  # failure recorded on 2026-12-05 (exit 248, "--version: command not found").
+  # FEXServer -v is optparse's version action: it prints and exits.
+  # FEXGetConfig --version prints GIT_DESCRIBE_STRING and exits.
+  if [[ ${base} == FEXServer && -x ${path} ]]; then
+    printf '  version command: FEXServer -v\n'
+    run_existing 10 "${path}" -v || true
+  elif [[ ${base} == FEXGetConfig && -x ${path} ]]; then
+    printf '  version command: FEXGetConfig --version\n'
+    run_existing 10 "${path}" --version || true
   fi
 }
 

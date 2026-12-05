@@ -16,6 +16,6 @@ jobs:
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
       - name: shellcheck
-        run: shellcheck scripts/probe.sh tests/probe-ci.sh
+        run: shellcheck scripts/probe.sh scripts/exe-version.sh tests/probe-ci.sh tests/exe-version-ci.sh
       - name: Fixture run
-        run: bash tests/probe-ci.sh
+        run: bash tests/probe-ci.sh && bash tests/exe-version-ci.sh

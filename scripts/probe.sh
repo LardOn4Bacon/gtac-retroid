@@ -128,7 +128,7 @@ section() {
 
 # Invoked from the EXIT trap in the logging pipeline, so ShellCheck cannot
 # see a direct call.
-# shellcheck disable=SC2317
+# shellcheck disable=SC2317,SC2329
 cleanup() {
   local f
   if ((${#tmp_files[@]} > 0)); then

@@ -1,0 +1,6 @@
+NAME="Probe Fixture"
+ID=probe-fixture
+ID_LIKE=fedora
+VERSION_ID=44
+PRETTY_NAME="Probe Fixture OS"
+PROBE_FIXTURE=1

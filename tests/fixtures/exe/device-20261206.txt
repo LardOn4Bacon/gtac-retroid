@@ -1,0 +1,5 @@
+===== GTAIV.exe =====
+path: /run/media/armada/SR256/steamapps/common/Grand Theft Auto IV/GTAIV/GTAIV.exe
+layout: complete-edition
+machine: PE32
+file version: 1.2.0.59

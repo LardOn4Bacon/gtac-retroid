@@ -36,7 +36,29 @@ Display mode comes from `wayland-info` with no arguments. That reads the Wayland
 
 ## Executable version
 
-`scripts/exe-version.sh` reads Steam `libraryfolders.vdf` for app 12210 and, when `GTAIV.exe` is present, prints whether it is PE32 or PE32+ and its file version. The parser is Python 3's standard library. Wine is not used. The game is not installed on the device yet: the script then prints `not installed` and exits 0. It has not been run on the device.
+`scripts/exe-version.sh` reads Steam `libraryfolders.vdf` for app 12210 and, when `GTAIV.exe` is present, prints whether it is PE32 or PE32+ and its file version. The parser is Python 3's standard library. Wine is not used. On 2026-12-06 it reported Complete Edition 1.2.0.59, PE32, on the SD card at `/run/media/armada/SR256/steamapps/common/Grand Theft Auto IV/GTAIV/GTAIV.exe`.
+
+## 1.0.8.0 depot
+
+`scripts/fetch-108.sh` prints Steam's console command for the owner's 2018 depot and, with `--fetch`, copies that download to a `gtaiv-1080` folder outside `steamapps`. On an SD card library that folder is on the same drive. It keeps the copy only when the file version is 1.0.8.0. `--remove-ce` opens `steam://uninstall/12210` after that check; the script does not delete the game folder. Device behavior is untested on device.
+
+Paste this on the Retroid. It prints the Steam command and does not download:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LardOn4Bacon/gtac-retroid/cursor/fetch-108-ca81/scripts/fetch-108.sh | bash
+```
+
+After this script is on `main`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LardOn4Bacon/gtac-retroid/main/scripts/fetch-108.sh | bash
+```
+
+`--fetch` needs `scripts/exe_version.py` beside the shell script, so run it from a clone:
+
+```bash
+git clone -b cursor/fetch-108-ca81 https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/fetch-108.sh" --fetch
+```
 
 After this script is on `main`:
 

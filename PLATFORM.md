@@ -53,6 +53,19 @@ The installed OS was measured over SSH on 2026-12-03 and written up in the owner
 | FEX | On `PATH`: `/usr/bin/FEX`, `/usr/bin/FEXBash`, `/usr/bin/FEXRootFSFetcher`, `/usr/bin/FEXServer`. No `FEXInterpreter`. The FEX library-directory search found none. `FEX --version` exited 248 and stderr said `--version: command not found`. On this build that argument is a guest program name, not a version flag, so the FEX version string is still **unknown**. |
 | Proton | `/usr/share/steam/compatibilitytools.d/proton-cachyos-11.0-arm64`, version file `1791145021 cachyos-11.0-20261005-slr`. User tools, each also listed via `~/.steam/root` and `~/.steam/steam`: `GE-Proton11-7-ESO-BNet-arm64` (`1789520806 GE-Proton11-7-ESO-BNet-arm64-v0.4.0`), `Proton-CachyOS Latest-arm64` (`1792526967 cachyos-11.0-20261015-slr`), `Proton-GE Latest-aarch64` (`1792433767 GE-Proton11-11`). |
 
+### Installed executable, 2026-12-06
+
+Jhmaal ran `scripts/exe-version.sh` on the device. The output is [tests/fixtures/exe/device-20261206.txt](tests/fixtures/exe/device-20261206.txt):
+
+```
+path: /run/media/armada/SR256/steamapps/common/Grand Theft Auto IV/GTAIV/GTAIV.exe
+layout: complete-edition
+machine: PE32
+file version: 1.2.0.59
+```
+
+The Steam library that holds the game is on the SD card, `/run/media/armada/SR256/steamapps`, not under `~/.local/share/Steam`. The file is Complete Edition 1.2.0.59, PE32. The versions wiki still lists 1.0.6.0, 1.0.7.0, and 1.0.8.0, so this installed build is not one of those.
+
 Reconciled differences:
 
 - **Panel size.** The product page says 5.5 inch, 1080p, 120 Hz. It does not print `1920x1080`. PORTING.md's 2026-12-03 device check says the panel's pixel size was not measured, and a later section of that file once calls the panel 7 inch. Treat 7 inch as a mistake in that note. The 2026-12-05 probe log is the measurement: hardware mode 1080×1920, rotated 90°, 120 Hz, scale 2, 120×68 mm, with a 1280×720 logical size. Later tickets use that log, not a 1920×1080 assumption.
@@ -96,7 +109,7 @@ Client notes that mention Complete Edition or the retail patches, from [the vers
 
 - A server forum post (10 August 2023, author Mark4, not the GTA Connected wiki) says patches above 1.0.6.0 work, that "anything past 1.20 is supported," that Complete Edition "latest is 1.2.0.32," and that downgrading is not required ([Argonath RPG forum](https://forum.argonathrpg.eu/t/gta-connected-installation-guide-troubleshooting/131172)). That disagrees with the versions wiki as fetched in 2026. The wiki is the plan of record. The forum claim is a reason to spend one device check on the Complete Edition exe, not a reason to skip the retail executable.
 - PCGamingWiki's network table says to use GTA Connected for 1.0.7.0 and 1.0.8.0, and names a different client for the Complete Edition ([PCGamingWiki](https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV)). That table matches the versions wiki and is silent on the later Complete Edition lines in the GTA Connected changelog. This repository is about GTA Connected.
-- A mod-pack site says the Complete Edition build that Steam and the Rockstar launcher "install and keep up to date today" is 1.2.0.59 ([Liberty Garage](https://libertygrage.github.io/help/game-versions.html)). A PE report of one uploaded `GTAIV.exe` shows `PE32 executable (GUI) Intel 80386`, `FileVersion` 1.2.0.59, and a compile timestamp of 2023-01-27 ([Gridinsoft report](https://gridinsoft.com/online-virus-scanner/id/08759a5516f9837920ea504436236bbab89d0826a8e4d04ff106345177b5345d)). Another sample is 1.2.0.43, `IMAGE_FILE_MACHINE_I386`, large-address aware, PDB path `x:\gta\build\GTA4_Win32_Final.pdb` ([Manalyzer](https://manalyzer.org/report/f2139278a370493cc99993b6bad4e033fe161dfb3a1b65e11bb87da4f188242d)). These are reports about files somebody uploaded. They are not a reading of the owner's Steam install. The owner's file version is **unknown** until the exe is on disk.
+- A mod-pack site says the Complete Edition build that Steam and the Rockstar launcher "install and keep up to date today" is 1.2.0.59 ([Liberty Garage](https://libertygrage.github.io/help/game-versions.html)). A PE report of one uploaded `GTAIV.exe` shows `PE32 executable (GUI) Intel 80386`, `FileVersion` 1.2.0.59, and a compile timestamp of 2023-01-27 ([Gridinsoft report](https://gridinsoft.com/online-virus-scanner/id/08759a5516f9837920ea504436236bbab89d0826a8e4d04ff106345177b5345d)). Another sample is 1.2.0.43, `IMAGE_FILE_MACHINE_I386`, large-address aware, PDB path `x:\gta\build\GTA4_Win32_Final.pdb` ([Manalyzer](https://manalyzer.org/report/f2139278a370493cc99993b6bad4e033fe161dfb3a1b65e11bb87da4f188242d)). These are reports about files somebody uploaded. The owner's install was read on 2026-12-06: Complete Edition `GTAIV.exe` at `/run/media/armada/SR256/steamapps/common/Grand Theft Auto IV/GTAIV/GTAIV.exe`, PE32, file version 1.2.0.59 ([tests/fixtures/exe/device-20261206.txt](tests/fixtures/exe/device-20261206.txt)).
 
 PCGamingWiki, on the retail patches themselves: Social Club is not required to run 1.0.6.0, 1.0.7.0, or 1.0.8.0. The March 2020 Steam update replaced the previous game with the Complete Edition, added Rockstar Games Launcher DRM, removed Games for Windows - LIVE and SecuROM, and removed official multiplayer. Patches after 1.0.8.0 exist only for the digital versions; the first of those was referred to as "1.20", and later builds use a 1.2.x.x numbering ([PCGamingWiki](https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV)).
 
@@ -114,7 +127,11 @@ SteamDB's "previously seen manifests" row for that id is dated 2 May 2018 – 14
 
 The same guide also prints `download_depot 12220 12221 3724368639462495704` for standalone Episodes from Liberty City, which it calls app 12220, depot 12221, and game version 1.1.3.0. v1 does not need that download. The Complete Edition already includes the episodes ([PCGamingWiki](https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV)), and the GTA Connected page says the retail folder is what the launcher runs ([Patching GTA IV](https://wiki.gtaconnected.com/DowngradingIV)).
 
-The guide's command is Steam's own console, while logged in. DepotDownloader was not re-read for this note. If the owner prefers it, the acceptance check is the same: his login, these three ids, and a recorded file version. Credentials do not go in the repo, the log, or a command line that would be committed.
+The guide's command is Steam's own console, while logged in. The guide describes the download for an account that owns the game, and it tells the reader to move the downloaded `GTAIV` folder somewhere other than the depot directory. It does not say the Complete Edition files have to remain installed. Whether `download_depot` still runs after Steam uninstalls app 12210 is **unverified**. `scripts/fetch-108.sh` keeps the verified 1.0.8.0 tree outside `steamapps` (on the SD card drive when that is where the library is) and does not delete the Complete Edition folder. `--remove-ce` only opens Steam's own `steam://uninstall/12210` ([Steam browser protocol](https://developer.valvesoftware.com/wiki/Steam_browser_protocol)). The default is to leave the current install alone.
+
+No source read for this note names a second GTA IV data depot, such as 12212, as part of manifest `7948020046445760716`. SteamDB's page for depot 12211 calls that depot "Grand Theft Auto IV Data" and lists `GTAIV/GTAIV.exe` inside it ([depot 12211](https://steamdb.info/depot/12211/)). The script polls only `depot_12211`. The guide's separate Episodes from Liberty City command stays out of v1.
+
+DepotDownloader ([SteamRE/DepotDownloader](https://github.com/SteamRE/DepotDownloader)) is a third-party program that logs into Steam as the owner. It is optional. This repository does not run it, and the wrapper does not accept a username or password. The acceptance check is still the owner's login, these three ids, and file version 1.0.8.0. Credentials do not go in the repo, the log, or a command line that would be committed.
 
 The wiki's "download the patch" links were not followed. Those archives are not a source this repository will fetch.
 

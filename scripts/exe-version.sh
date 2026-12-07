@@ -137,26 +137,34 @@ def parse_value(tokens, index):
     return obj, index + 1
 
 
-def libraries_with_app(text, app_id, substitute):
+def library_entries(text, substitute):
     tokens = tokenize(text)
     if not tokens or tokens[0] == "{":
         raise ValueError("libraryfolders.vdf has no root key")
     root, _ = parse_value(tokens, 1)
     if not isinstance(root, dict):
         raise ValueError("libraryfolders.vdf root is not an object")
-    found = []
+    entries = []
     for entry in root.values():
         if not isinstance(entry, dict):
             continue
         path = entry.get("path")
         apps = entry.get("apps")
-        if not isinstance(path, str) or not isinstance(apps, dict):
-            continue
-        if app_id not in apps:
+        if not isinstance(path, str):
             continue
         if substitute:
             path = path.replace("@FIXTURE@", substitute)
-        found.append(path)
+        if not isinstance(apps, dict):
+            apps = {}
+        entries.append((path, apps))
+    return entries
+
+
+def libraries_with_app(text, app_id, substitute):
+    found = []
+    for path, apps in library_entries(text, substitute):
+        if app_id in apps:
+            found.append(path)
     return found
 
 
@@ -451,9 +459,34 @@ def build_pe(kind, version):
     return raw
 
 
+def report_file(path):
+    try:
+        kind, version = parse_pe(path)
+    except (OSError, ValueError) as error:
+        sys.stdout.write("path: %s\n" % path)
+        sys.stdout.write("error: %s\n" % error)
+        return 1
+    sys.stdout.write("path: %s\n" % path)
+    sys.stdout.write("machine: %s\n" % kind)
+    if version is None:
+        sys.stdout.write("file version: unknown\n")
+    else:
+        sys.stdout.write("file version: %s\n" % version)
+    return 0
+
+
 def main(argv):
     substitute = ""
     args = argv[1:]
+    mode = "libraries"
+    if args and args[0] == "--file":
+        if len(args) != 2:
+            sys.stdout.write("error: --file needs one path\n")
+            return 2
+        return report_file(args[1])
+    if args and args[0] == "--list-libraries":
+        mode = "list"
+        args = args[1:]
     if args and args[0] == "--substitute":
         if len(args) < 2:
             sys.stdout.write("error: --substitute needs a directory\n")
@@ -467,6 +500,19 @@ def main(argv):
                 texts.append(handle.read())
         except OSError:
             continue
+    if mode == "list":
+        seen = set()
+        try:
+            for text in texts:
+                for path, _apps in library_entries(text, substitute):
+                    if path in seen:
+                        continue
+                    seen.add(path)
+                    sys.stdout.write("%s\n" % path)
+        except ValueError as error:
+            sys.stdout.write("error: %s\n" % error)
+            return 1
+        return 0
     if not texts:
         sys.stdout.write("not installed\n")
         return 0

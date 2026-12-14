@@ -16,8 +16,8 @@ jobs:
       - name: Install shellcheck and mingw
         run: sudo apt-get update && sudo apt-get install -y shellcheck gcc-mingw-w64-i686
       - name: shellcheck
-        run: shellcheck scripts/probe.sh scripts/exe-version.sh scripts/fetch-108.sh scripts/proton-smoke.sh tests/probe-ci.sh tests/exe-version-ci.sh tests/fetch-108-ci.sh tests/proton-smoke-ci.sh
+        run: shellcheck -x scripts/probe.sh scripts/exe-version.sh scripts/fetch-108.sh scripts/proton-smoke.sh scripts/install-gtac-client.sh tests/probe-ci.sh tests/exe-version-ci.sh tests/fetch-108-ci.sh tests/proton-smoke-ci.sh tests/install-gtac-ci.sh
       - name: Build smoke PE
         run: i686-w64-mingw32-gcc -O2 -mconsole -o /tmp/smoke-i686.exe src/smoke/smoke.c && python3 scripts/exe_version.py --file /tmp/smoke-i686.exe && python3 scripts/exe_version.py --file src/smoke/smoke-i686.exe
       - name: Fixture run
-        run: bash tests/probe-ci.sh && bash tests/exe-version-ci.sh && bash tests/fetch-108-ci.sh && bash tests/proton-smoke-ci.sh
+        run: bash tests/probe-ci.sh && bash tests/exe-version-ci.sh && bash tests/fetch-108-ci.sh && bash tests/proton-smoke-ci.sh && bash tests/install-gtac-ci.sh

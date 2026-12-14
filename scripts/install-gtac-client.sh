@@ -24,8 +24,11 @@
 # is not gtaconnected.com, and it never fetches a URL other than the pin.
 #
 # The launcher's Game EXE Path is a GUI field on the GTA Connected wiki.
-# This script does not write a launcher config. It prints the verified
-# 1.0.8.0 GTAIV.exe when it can see one.
+# The launcher stores the game exe in the Wine registry, not in a config
+# file the stub describes. When a GTAIV.exe verifies as 1.0.8.0, this
+# script sets HKCU\Software\Jack's Mini Network\Grand Theft Auto Connected\
+# Grand Theft Auto IV "Game EXE Path" to a Z:\ path. Z: is the prefix's
+# dosdevices link to /. A D: path depends on Proton's drive mapping.
 #
 # lightwo (1 September 2023, https://blog.lightwo.net/gta-connected-gtaiv-on-linux.html)
 # found that fsync and esync stopped the client, and that -availablevidmem
@@ -40,7 +43,8 @@
 # drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected/
 # install.manifest line 1 is "ModLauncherInstaller 1" and line 2 is the
 # version. The launcher opens only when its working directory is that
-# folder. Launcher.xml was not written by that first server-list launch.
+# folder. The game path is HKCU\...\Grand Theft Auto IV "Game EXE Path"
+# in pfx/user.reg. The install also writes Uninstall\GTAC DisplayVersion.
 # The 12210 prefix version file named GE-Proton11-11. A different Proton
 # logs an upgrade and continues.
 #
@@ -76,7 +80,12 @@ classify_path=""
 partial=""
 gtac_switches=()
 gtac_prefix_version=""
+gtac_game_exe=""
+gtac_display_version=""
+gtac_game_exe_path=""
+gtac_reg_install_dir=""
 GTAC_INSTALL_REL="pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+GTAC_GAME_KEY='HKCU\Software\Jack'\''s Mini Network\Grand Theft Auto Connected\Grand Theft Auto IV'
 
 usage() {
   cat <<EOF
@@ -418,6 +427,7 @@ gtac_print_game_exe() {
   local home=$1
   local py lib candidate report
   py=$(ps_parser_py)
+  gtac_game_exe=""
   candidate=""
   if [[ -n ${GTAIV_108_DIR:-} && -f ${GTAIV_108_DIR}/GTAIV/GTAIV.exe ]]; then
     candidate=${GTAIV_108_DIR}/GTAIV/GTAIV.exe
@@ -434,6 +444,7 @@ gtac_print_game_exe() {
     report=$(python3 "${py}" --file "${candidate}" || true)
     printf '%s\n' "${report}"
     if grep -q -F -- 'file version: 1.0.8.0' <<<"${report}"; then
+      gtac_game_exe=${candidate}
       printf 'game exe candidate: %s\n' "${candidate}"
     else
       printf 'game exe candidate rejected (file version is not 1.0.8.0): %s\n' "${candidate}"
@@ -441,8 +452,125 @@ gtac_print_game_exe() {
   else
     printf 'game exe candidate: none\n'
   fi
-  printf 'this script does not write a launcher config\n'
-  printf 'Game EXE Path is a GUI field. The wiki documents it; the online installer stub has no settings schema.\n'
+  printf 'Game EXE Path is a registry value. It is set to a Z:\\ path only when the exe file version is 1.0.8.0.\n'
+}
+
+gtac_load_user_reg() {
+  local prefix=$1
+  local reg=${prefix}/pfx/user.reg
+  local key val
+  gtac_display_version=""
+  gtac_game_exe_path=""
+  gtac_reg_install_dir=""
+  if [[ ! -f ${reg} ]]; then
+    printf 'user.reg DisplayVersion: none\n'
+    printf 'user.reg Game EXE Path: none\n'
+    printf 'user.reg Installation Directory: none\n'
+    return 0
+  fi
+  while IFS=$'\t' read -r key val; do
+    case ${key} in
+      display_version) gtac_display_version=${val} ;;
+      game_exe_path) gtac_game_exe_path=${val} ;;
+      installation_directory) gtac_reg_install_dir=${val} ;;
+    esac
+  done < <(python3 - "${reg}" <<'PY'
+import sys
+
+path = sys.argv[1]
+raw = open(path, "rb").read()
+if raw.startswith(b"\xff\xfe"):
+    text = raw.decode("utf-16le", errors="replace")
+else:
+    text = raw.decode("utf-8", errors="replace")
+
+def unescape(value):
+    return value.replace("\\\\", "\\")
+
+section = ""
+display = ""
+game = ""
+install_dir = ""
+for line in text.splitlines():
+    line = line.strip()
+    if line.startswith("[") and "]" in line:
+        section = line[1:line.index("]")].replace("\\\\", "\\")
+        continue
+    if "=" not in line or not line.startswith('"'):
+        continue
+    name, rest = line.split("=", 1)
+    name = name.strip().strip('"')
+    if rest.startswith('"') and rest.endswith('"') and len(rest) >= 2:
+        value = unescape(rest[1:-1])
+    else:
+        value = rest
+    folded = section.lower()
+    if folded.endswith("\\uninstall\\gtac") and name == "DisplayVersion":
+        display = value
+    if folded.endswith("\\grand theft auto connected\\grand theft auto iv") and name == "Game EXE Path":
+        game = value
+    if folded.endswith("\\grand theft auto connected") and name == "Installation Directory":
+        install_dir = value
+
+sys.stdout.write("display_version\t%s\n" % display)
+sys.stdout.write("game_exe_path\t%s\n" % game)
+sys.stdout.write("installation_directory\t%s\n" % install_dir)
+PY
+)
+  printf 'user.reg DisplayVersion: %s\n' "${gtac_display_version:-none}"
+  printf 'user.reg Game EXE Path: %s\n' "${gtac_game_exe_path:-none}"
+  printf 'user.reg Installation Directory: %s\n' "${gtac_reg_install_dir:-none}"
+}
+
+gtac_paths_match() {
+  python3 - "${1}" "${2}" <<'PY'
+import sys
+def norm(path):
+    return path.replace("/", "\\").rstrip("\\").lower()
+sys.exit(0 if norm(sys.argv[1]) == norm(sys.argv[2]) and sys.argv[1] and sys.argv[2] else 1)
+PY
+}
+
+gtac_set_game_exe() {
+  local home=$1
+  local prefix=$2
+  local z saved rc line
+  if [[ -z ${gtac_game_exe} ]]; then
+    printf 'game exe path: not set (no verified 1.0.8.0 exe)\n'
+    return 0
+  fi
+  z=$(ps_to_z "${gtac_game_exe}")
+  printf 'game exe windows path: %s\n' "${z}"
+  if [[ -n ${gtac_game_exe_path} ]] && gtac_paths_match "${gtac_game_exe_path}" "${z}"; then
+    printf 'game exe path already set\n'
+    return 0
+  fi
+  if [[ -n ${gtac_game_exe_path} ]]; then
+    printf 'game exe path differs from the verified 1.0.8.0 Z: path: %s\n' "${gtac_game_exe_path}"
+  fi
+  ps_exe_args=(
+    add
+    "${GTAC_GAME_KEY}"
+    /v "Game EXE Path"
+    /t REG_SZ
+    /d "${z}"
+    /f
+  )
+  ps_extra_env=()
+  while IFS= read -r line; do
+    [[ -n ${line} ]] || continue
+    ps_extra_env+=("${line}")
+  done < <(gtac_session_env)
+  saved=${ps_verb}
+  ps_verb=run
+  ps_workdir=""
+  set +e
+  gtac_run_proton "${home}" "${prefix}" reg
+  rc=$?
+  set -e
+  ps_verb=${saved}
+  ps_workdir=""
+  return "${rc}"
 }
 
 gtac_session_env() {
@@ -635,8 +763,9 @@ gtac_main_body() {
     printf 'dry-run: prefix does not exist yet: %s\n' "${prefix}"
   fi
   gtac_print_game_exe "${home}"
+  gtac_load_user_reg "${prefix}"
   gtac_prefer_prefix_proton "${home}" "${prefix}"
-  printf 'Launcher.xml was not in the install directory after the 2026-12-14 server-list launch. The online stub does not name that file. It is likely written when settings are saved. This script does not write it.\n'
+  printf 'The 2026-12-14 server-list launch did not write Launcher.xml. Game EXE Path is in pfx/user.reg.\n'
 
   manifest=""
   installed_version=""
@@ -646,8 +775,7 @@ gtac_main_body() {
     install_dir=$(dirname -- "${manifest}")
     printf 'install.manifest: %s\n' "${manifest}"
     printf 'install.manifest line 1: %s\n' "$(gtac_manifest_field "${manifest}" 1)"
-    installed_version=$(gtac_manifest_field "${manifest}" 2)
-    printf 'installed version: %s\n' "${installed_version:-unknown}"
+    printf 'install.manifest version: %s\n' "$(gtac_manifest_field "${manifest}" 2)"
     if [[ -f ${install_dir}/Launcher.exe ]]; then
       launcher=${install_dir}/Launcher.exe
       printf 'launcher: %s\n' "${launcher}"
@@ -659,6 +787,18 @@ gtac_main_body() {
   else
     printf 'install.manifest: none\n'
     printf 'launcher: not installed\n'
+  fi
+  if [[ -n ${gtac_display_version} ]]; then
+    installed_version=${gtac_display_version}
+    printf 'installed version source: user.reg DisplayVersion\n'
+  elif [[ -n ${manifest} ]]; then
+    installed_version=$(gtac_manifest_field "${manifest}" 2)
+    printf 'installed version source: install.manifest\n'
+  else
+    printf 'installed version source: none\n'
+  fi
+  if [[ -n ${installed_version} ]]; then
+    printf 'installed version: %s\n' "${installed_version}"
   fi
 
   cache=$(ps_state_dir "${home}")/cache
@@ -723,6 +863,8 @@ gtac_main_body() {
       fi
     fi
   fi
+
+  gtac_set_game_exe "${home}" "${prefix}" || return 1
 
   if [[ ${do_launch} -eq 1 ]]; then
     if [[ -z ${launcher} || -z ${install_dir} ]]; then

@@ -186,7 +186,13 @@ require_line /tmp/install-dry.txt "42559acc238f439ada6db52a3b84c317ca1803160cca7
 require_line /tmp/install-dry.txt "35580b48986e128c364bd2ec9889d58758f09e9a445fbf02e65a82e5735c629a"
 require_line /tmp/install-dry.txt "installer type: modlauncher"
 require_line /tmp/install-dry.txt "silent args: /silent"
-require_line /tmp/install-dry.txt "this script does not write a launcher config"
+require_line /tmp/install-dry.txt "Game EXE Path is a registry value"
+require_line /tmp/install-dry.txt "user.reg DisplayVersion: none"
+require_line /tmp/install-dry.txt "verb: run"
+grep '^command:' /tmp/install-dry.txt >/tmp/install-dry-cmd.txt
+require_line /tmp/install-dry-cmd.txt "reg"
+require_line /tmp/install-dry-cmd.txt "REG_SZ"
+refuse_line /tmp/install-dry-cmd.txt "%verb%"
 require_line /tmp/install-dry.txt "game exe candidate:"
 require_line /tmp/install-dry.txt "file version: 1.0.8.0"
 require_line /tmp/install-dry.txt "payload url: not present as text in the pinned stub"
@@ -288,6 +294,29 @@ require_line /tmp/install-opt-cmd.txt "PROTON_NO_ESYNC=1"
 require_line /tmp/install-opt-cmd.txt "availablevidmem"
 require_line /tmp/install-opt-cmd.txt "2452.0"
 
+zpath=$(sed -n 's/^game exe windows path: //p' /tmp/install-dry.txt | head -n 1)
+[[ -n ${zpath} ]] || fail "dry-run did not print a Z: game path"
+[[ ${zpath} == Z:* ]] || fail "game path does not use the Z: drive"
+escaped=${zpath//\\/\\\\}
+mkdir -p "${work}/media/SR256/steamapps/compatdata/12210/pfx"
+cat >"${work}/media/SR256/steamapps/compatdata/12210/pfx/user.reg" <<EOF
+WINE REGISTRY Version 2
+[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected] 1700000000
+"Installation Directory"="C:\\\\users\\\\steamuser\\\\AppData\\\\Local\\\\Jack's Mini Network\\\\Grand Theft Auto Connected"
+[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Uninstall\\\\GTAC] 1700000000
+"DisplayVersion"="1.10.2"
+[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Grand Theft Auto IV] 1700000000
+"Game EXE Path"="${escaped}"
+EOF
+bash scripts/install-gtac-client.sh --dry-run --fixture "${work}" >/tmp/install-reg.txt
+require_line /tmp/install-reg.txt "installed version source: user.reg DisplayVersion"
+require_line /tmp/install-reg.txt "installed version: 1.10.2"
+require_line /tmp/install-reg.txt "game exe path already set"
+require_line /tmp/install-reg.txt "already installed"
+if grep -q '^command:' /tmp/install-reg.txt; then
+  fail "registry already matched and the dry-run still printed a command"
+fi
+
 bash scripts/install-gtac-client.sh --fixture "${work}" >/tmp/install-skip.txt
 require_line /tmp/install-skip.txt "already installed"
 require_line /tmp/install-skip.txt "nothing to install"
@@ -326,6 +355,24 @@ refuse_line /tmp/install-ge.txt "warning: prefix version GE-Proton11-11 does not
 grep '^command:' /tmp/install-ge.txt >/tmp/install-ge-cmd.txt
 refuse_line /tmp/install-ge-cmd.txt "%verb%"
 require_line /tmp/install-ge-cmd.txt "waitforexitandrun"
+
+python3 - "${work}" <<'PY'
+import importlib.util
+import sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("exe_version", "scripts/exe_version.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+bad = Path(sys.argv[1]) / "bad-game/GTAIV"
+bad.mkdir(parents=True)
+(bad / "GTAIV.exe").write_bytes(mod.build_pe("PE32", (1, 2, 0, 59)))
+PY
+GTAIV_108_DIR="${work}/bad-game" bash scripts/install-gtac-client.sh --dry-run --fixture "${work}" >/tmp/install-ce.txt
+require_line /tmp/install-ce.txt "game exe candidate rejected (file version is not 1.0.8.0)"
+require_line /tmp/install-ce.txt "game exe path: not set (no verified 1.0.8.0 exe)"
+if grep -q 'reg add' /tmp/install-ce.txt || grep -q 'REG_SZ' /tmp/install-ce.txt; then
+  fail "a non-1.0.8.0 exe was given a Game EXE Path"
+fi
 
 printf '%s\n' "${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)" >"${work}/media/SR256/steamapps/compatdata/12210/config_info"
 bash scripts/install-gtac-client.sh --dry-run --launch --fixture "${work}" >/tmp/install-config-info.txt

@@ -2,7 +2,7 @@
 
 GTA Connected (GTA IV) on a Retroid Pocket 6 running Armada OS.
 
-The research notes, sources, and the ticket plan for v1 are in [PLATFORM.md](PLATFORM.md). This repository does not contain an installer yet.
+The research notes, sources, and the ticket plan for v1 are in [PLATFORM.md](PLATFORM.md).
 
 ## Probe
 
@@ -82,6 +82,34 @@ After the script is on `main`:
 
 ```bash
 git clone https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/exe-version.sh"
+```
+
+## Proton smoke
+
+`scripts/proton-smoke.sh` launches a 32-bit stand-in, `src/smoke/smoke-i686.exe`, under a Proton directory it finds in `compatibilitytools.d` or `steamapps/common`. The clone includes that exe (sha256 `64cc040b219626dd122fbbbc965e72fec37970cad7d47e75e89020dc189c4f7f`); the Pocket 6 has no mingw. Steam's toolmanifest writes `%verb%`. The script replaces that with `waitforexitandrun`. `--proton` picks the directory. Without it, the script tries `Proton 11.0 (ARM64)` first. That order is a choice, not the tool Steam selects for app 12210. The prefix is `~/.local/state/gtac-retroid/smoke-prefix`. It does not use the app 12210 prefix. `--dry-run` prints the command and does not start Proton. A later run that already has a good marker exits 0. Device behavior is untested.
+
+Paste this on the Retroid. It prints the command and does not start Proton:
+
+```bash
+git clone -b cursor/proton-smoke-ca81 https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/proton-smoke.sh" --dry-run
+```
+
+To run it, drop `--dry-run`. The log is under `~/.local/state/gtac-retroid/`. Success is a marker file there that contains `machine: I386` and `exit: 42`.
+
+## GTA Connected client
+
+`scripts/install-gtac-client.sh` downloads the client installer from `gtaconnected.com` and runs it in the app 12210 Proton prefix. The pinned file is the online installer linked as Grand Theft Auto Connected 1.10.2 on the downloads page: `https://gtaconnected.com/downloads/client/GTAC-Setup.zip` (sha256 `42559acc238f439ada6db52a3b84c317ca1803160cca73b7fba604fdc077719d`). Any other host is refused. The zip's `GTAC-Setup.exe` is Mod Launcher Installer, not NSIS and not Inno Setup, and the script passes that binary's `/silent` switch. If that does not leave a `Launcher.exe`, run again with `--gui` and complete the window. A prefix whose `install.manifest` already has a version line is left alone. The 2026-12-14 install landed in `drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected/`, and `--launch` changes to that directory before starting `Launcher.exe`. When a `GTAIV.exe` verifies as 1.0.8.0, the script sets the registry value `Game EXE Path` to a `Z:\` path. The installed version is `DisplayVersion` under `Uninstall\GTAC` in `pfx/user.reg`. `--no-fsync`, `--no-esync`, and `--availablevidmem` are off unless you pass them. Device behavior is untested.
+
+Paste this on the Retroid. It prints the download and the Proton command and does not install:
+
+```bash
+git clone -b cursor/install-gtac-ca81 https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/install-gtac-client.sh" --dry-run
+```
+
+To install, drop `--dry-run`. To start the launcher afterwards over SSH, using the session measured on 2026-12-14:
+
+```bash
+XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 DISPLAY=:0 bash "$HOME/gtac-retroid/scripts/install-gtac-client.sh" --launch
 ```
 
 ## Launch

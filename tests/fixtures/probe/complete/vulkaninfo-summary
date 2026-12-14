@@ -1,0 +1,14 @@
+==========
+VULKANINFO
+==========
+
+Vulkan Instance Version: 1.4.999
+
+Devices:
+========
+GPU0:
+	deviceName         = Turnip Adreno (TM) 740
+	driverName         = turnip
+	driverInfo         = Mesa 26.3.0 (probe fixture, not a device measurement)
+	Device Extensions: count = 1
+		VK_EXT_map_memory_placed        : extension revision 1

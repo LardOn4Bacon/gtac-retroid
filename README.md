@@ -83,3 +83,15 @@ After the script is on `main`:
 ```bash
 git clone https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/exe-version.sh"
 ```
+
+## Proton smoke
+
+`scripts/proton-smoke.sh` launches a 32-bit stand-in, `src/smoke/smoke-i686.exe`, under a Proton directory it finds in `compatibilitytools.d` or `steamapps/common`. The clone includes that exe (sha256 `64cc040b219626dd122fbbbc965e72fec37970cad7d47e75e89020dc189c4f7f`); the Pocket 6 has no mingw. Steam's toolmanifest writes `%verb%`. The script replaces that with `waitforexitandrun`. `--proton` picks the directory. Without it, the script tries `Proton 11.0 (ARM64)` first. That order is a choice, not the tool Steam selects for app 12210. The prefix is `~/.local/state/gtac-retroid/smoke-prefix`. It does not use the app 12210 prefix. `--dry-run` prints the command and does not start Proton. A later run that already has a good marker exits 0. Device behavior is untested.
+
+Paste this on the Retroid. It prints the command and does not start Proton:
+
+```bash
+git clone -b cursor/proton-smoke-ca81 https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/proton-smoke.sh" --dry-run
+```
+
+To run it, drop `--dry-run`. The log is under `~/.local/state/gtac-retroid/`. Success is a marker file there that contains `machine: I386` and `exit: 42`.

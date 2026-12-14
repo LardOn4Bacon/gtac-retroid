@@ -15,19 +15,26 @@
 #
 # The launch follows the selected directory's toolmanifest.vdf. A
 # commandline value that starts with / is a path relative to that tool.
-# When require_tool_appid is set, the script reads appmanifest_<id>.acf
-# (installdir only) and prepends that runtime's toolmanifest commandline,
-# which on current Steam Linux Runtime builds is _v2-entry-point. It does
-# not read config.vdf, loginusers.vdf, registry.vdf, ssfn files, or
-# userdata. If the manifest chain cannot be followed, it runs
-# "<proton>/proton" run.
+# Steam writes the placeholder %verb% in that command line. For a launch
+# this script replaces every %verb% with waitforexitandrun, which is the
+# verb Steam uses to start a game. That covers both the runtime token
+# --verb=%verb% and the proton token %verb%. When require_tool_appid is
+# set, the script reads appmanifest_<id>.acf (installdir only) and
+# prepends that runtime's toolmanifest commandline, which on current
+# Steam Linux Runtime builds is _v2-entry-point. It does not read
+# config.vdf, loginusers.vdf, registry.vdf, ssfn files, or userdata. If
+# the manifest chain cannot be followed, it runs "<proton>/proton" run.
 #
-# The PE is src/smoke/smoke-i686.exe (mingw i686). It prints "machine: I386",
-# writes a marker, and exits 42. Success is the marker file, because Proton
-# may wrap the process exit code. The prefix is a throwaway directory under
-# the state dir, never steamapps/compatdata/12210.
+# The PE is src/smoke/smoke-i686.exe (mingw i686), committed so a device
+# without mingw can run it. sha256
+# 64cc040b219626dd122fbbbc965e72fec37970cad7d47e75e89020dc189c4f7f.
+# It prints "machine: I386", writes a marker, and exits 42. Success is the
+# marker file, because Proton may wrap the process exit code. The prefix
+# is a throwaway directory under the state dir, never steamapps/compatdata/12210.
 #
-# Device behavior: untested on device.
+# On 2026-12-14 a manual command with waitforexitandrun substituted ran on
+# the Pocket 6 (exit 42, marker written, about 8 seconds). This script's
+# own substitution has not been re-run there.
 #
 # set -e is on. Grep misses are guarded with if.
 
@@ -40,6 +47,8 @@ ps_exe_arg=""
 ps_force=0
 ps_dry_run=0
 ps_appid=0
+ps_verb=waitforexitandrun
+ps_smoke_sha256=64cc040b219626dd122fbbbc965e72fec37970cad7d47e75e89020dc189c4f7f
 ps_launch=()
 ps_env_assign=()
 ps_exe_args=()
@@ -369,13 +378,13 @@ ps_split_tool_command() {
       first=0
       if [[ ${token} == /* ]]; then
         token=${token#/}
-        printf '%s\n' "${tool}/${token}"
-      else
-        printf '%s\n' "${token}"
+        token=${tool}/${token}
       fi
-    else
-      printf '%s\n' "${token}"
     fi
+    # Steam's toolmanifest uses %verb%. A game launch uses waitforexitandrun,
+    # including inside --verb=%verb%.
+    token=${token//%verb%/${ps_verb}}
+    printf '%s\n' "${token}"
   done
 }
 
@@ -474,6 +483,7 @@ ps_build_launch() {
   else
     printf 'selection note: choice, not the tool Steam selects for app 12210. Order is Proton 11.0 (ARM64), then a CachyOS directory, then other non-Experimental directories, then Experimental. Armada'\''s homepage names CachyOS Proton 11.\n'
   fi
+  printf 'verb: %s\n' "${ps_verb}"
   printf 'inspect: proton script: %s\n' "${proton_dir}/proton"
   printf 'inspect: proton script mentions fex: %s\n' "$(ps_mentions "${proton_dir}/proton" fex)"
   printf 'inspect: proton script mentions arm64: %s\n' "$(ps_mentions "${proton_dir}/proton" arm64)"
@@ -581,6 +591,20 @@ ps_export_env() {
   done
 }
 
+ps_check_smoke_sha() {
+  local file=$1
+  local got
+  got=$(sha256sum -- "${file}" | awk '{print $1}')
+  if [[ ${got} != "${ps_smoke_sha256}" ]]; then
+    printf 'smoke exe sha256 mismatch: %s\n' "${file}" >&2
+    printf 'got %s\n' "${got}" >&2
+    printf 'expected %s\n' "${ps_smoke_sha256}" >&2
+    printf 'The clone should contain src/smoke/smoke-i686.exe. This device does not need mingw.\n' >&2
+    return 1
+  fi
+  printf 'smoke exe sha256: %s\n' "${got}"
+}
+
 ps_resolve_exe() {
   local home=$1
   local root src out cc
@@ -627,6 +651,9 @@ ps_main_body() {
   home=$1
   exe=$(ps_resolve_exe "${home}") || return 1
   printf 'exe: %s\n' "${exe}"
+  if [[ -z ${ps_exe_arg} && -f ${exe} ]]; then
+    ps_check_smoke_sha "${exe}" || return 1
+  fi
   if [[ -n ${ps_prefix_arg} ]]; then
     prefix=${ps_prefix_arg}
   else

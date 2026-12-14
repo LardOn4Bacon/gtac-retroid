@@ -28,6 +28,7 @@ refuse_line() {
   fi
 }
 
+echo '64cc040b219626dd122fbbbc965e72fec37970cad7d47e75e89020dc189c4f7f  src/smoke/smoke-i686.exe' | sha256sum -c -
 python3 scripts/exe_version.py --file src/smoke/smoke-i686.exe >/tmp/smoke-pe.txt
 require_line /tmp/smoke-pe.txt "machine: PE32"
 if ! grep -q 'machine: I386' src/smoke/smoke.c; then
@@ -68,7 +69,7 @@ EOF
 cat >"${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)/toolmanifest.vdf" <<'EOF'
 "manifest"
 {
-	"commandline"		"/proton waitforexitandrun"
+	"commandline"		"/proton %verb%"
 	"require_tool_appid"		"1628350"
 }
 EOF
@@ -82,7 +83,7 @@ chmod +x "${work}/media/SR256/steamapps/common/SteamLinuxRuntime_4-arm64/_v2-ent
 cat >"${work}/media/SR256/steamapps/common/SteamLinuxRuntime_4-arm64/toolmanifest.vdf" <<'EOF'
 "manifest"
 {
-	"commandline"		"/_v2-entry-point --verb=waitforexitandrun --"
+	"commandline"		"/_v2-entry-point --verb=%verb% --"
 }
 EOF
 cat >"${work}/media/SR256/steamapps/appmanifest_1628350.acf" <<'EOF'
@@ -131,7 +132,13 @@ require_line /tmp/proton-dry.txt "selection note: choice, not the tool Steam sel
 require_line /tmp/proton-dry.txt "inspect: require_tool_appid: 1628350"
 require_line /tmp/proton-dry.txt "SteamLinuxRuntime_4-arm64"
 require_line /tmp/proton-dry.txt "inspect: runtime name contains arm64: yes"
-require_line /tmp/proton-dry.txt "inspect: runtime commandline: /_v2-entry-point --verb=waitforexitandrun --"
+require_line /tmp/proton-dry.txt "inspect: toolmanifest commandline: /proton %verb%"
+require_line /tmp/proton-dry.txt "inspect: runtime commandline: /_v2-entry-point --verb=%verb% --"
+require_line /tmp/proton-dry.txt "verb: waitforexitandrun"
+grep '^command:' /tmp/proton-dry.txt >/tmp/proton-cmd.txt
+refuse_line /tmp/proton-cmd.txt "%verb%"
+require_line /tmp/proton-cmd.txt "--verb=waitforexitandrun"
+require_line /tmp/proton-cmd.txt "waitforexitandrun"
 require_line /tmp/proton-dry.txt "launch: steam linux runtime entry point, then the proton commandline from toolmanifest.vdf"
 require_line /tmp/proton-dry.txt "inspect: proton script mentions fex: no"
 require_line /tmp/proton-dry.txt "STEAM_COMPAT_DATA_PATH="
@@ -202,3 +209,5 @@ skip_log=$(sed -n 's/^log file: //p' /tmp/proton-skip.txt)
 bash scripts/proton-smoke.sh --force --dry-run --fixture "${work}" >/tmp/proton-force.txt
 require_line /tmp/proton-force.txt "command:"
 refuse_line /tmp/proton-force.txt "nothing to launch"
+grep '^command:' /tmp/proton-force.txt >/tmp/proton-force-cmd.txt
+refuse_line /tmp/proton-force-cmd.txt "%verb%"

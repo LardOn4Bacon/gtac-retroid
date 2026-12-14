@@ -32,7 +32,9 @@
 # 2452.0 has to be on the launcher command line. Those are opt-in flags
 # here, not defaults. Whether 1.10.2 still needs them is unknown.
 #
-# Proton is selected by scripts/proton-smoke.sh. Device behavior: untested.
+# Proton is selected by scripts/proton-smoke.sh. Installer and launcher
+# runs both use that script's launch, which replaces the toolmanifest
+# placeholder %verb% with waitforexitandrun. Device behavior: untested.
 
 set -euo pipefail
 
@@ -370,6 +372,7 @@ gtac_launch_extra() {
   fi
 }
 
+# Installer and launcher both call this. %verb% becomes waitforexitandrun.
 gtac_run_proton() {
   local home=$1
   local prefix=$2

@@ -122,7 +122,7 @@ chmod +x "${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)/proton"
 cat >"${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)/toolmanifest.vdf" <<'EOF'
 "manifest"
 {
-	"commandline"		"/proton waitforexitandrun"
+	"commandline"		"/proton %verb%"
 	"require_tool_appid"		"1628350"
 }
 EOF
@@ -135,7 +135,7 @@ chmod +x "${work}/media/SR256/steamapps/common/SteamLinuxRuntime_4-arm64/_v2-ent
 cat >"${work}/media/SR256/steamapps/common/SteamLinuxRuntime_4-arm64/toolmanifest.vdf" <<'EOF'
 "manifest"
 {
-	"commandline"		"/_v2-entry-point --verb=waitforexitandrun --"
+	"commandline"		"/_v2-entry-point --verb=%verb% --"
 }
 EOF
 cat >"${work}/media/SR256/steamapps/appmanifest_1628350.acf" <<'EOF'
@@ -197,7 +197,9 @@ grep '^command:' /tmp/install-dry.txt >/tmp/install-cmd.txt
 require_line /tmp/install-cmd.txt "GTAC-Setup.exe"
 require_line /tmp/install-cmd.txt "/silent"
 require_line /tmp/install-cmd.txt "_v2-entry-point"
+require_line /tmp/install-cmd.txt "--verb=waitforexitandrun"
 require_line /tmp/install-cmd.txt "waitforexitandrun"
+refuse_line /tmp/install-cmd.txt "%verb%"
 require_line /tmp/install-cmd.txt "compatdata/12210"
 require_line /tmp/install-cmd.txt "STEAM_COMPAT_DATA_PATH="
 require_line /tmp/install-cmd.txt "STEAM_COMPAT_CLIENT_INSTALL_PATH="
@@ -218,7 +220,9 @@ fi
 bash scripts/install-gtac-client.sh --dry-run --gui --fixture "${work}" >/tmp/install-gui.txt
 grep '^command:' /tmp/install-gui.txt >/tmp/install-gui-cmd.txt
 refuse_line /tmp/install-gui-cmd.txt "/silent"
+refuse_line /tmp/install-gui-cmd.txt "%verb%"
 require_line /tmp/install-gui.txt "gui: not passing a silent switch"
+require_line /tmp/install-gui-cmd.txt "waitforexitandrun"
 require_line /tmp/install-gui-cmd.txt "GTAC-Setup.exe"
 
 python3 - "${work}" <<'PY'
@@ -241,6 +245,8 @@ require_line /tmp/install-launch.txt "nothing to install"
 require_line /tmp/install-launch.txt "file version: 1.10.2.0"
 grep '^command:' /tmp/install-launch.txt >/tmp/install-launch-cmd.txt
 require_line /tmp/install-launch-cmd.txt "Launcher.exe"
+require_line /tmp/install-launch-cmd.txt "waitforexitandrun"
+refuse_line /tmp/install-launch-cmd.txt "%verb%"
 require_line /tmp/install-launch-cmd.txt "WAYLAND_DISPLAY=wayland-1"
 require_line /tmp/install-launch-cmd.txt "DISPLAY=:0"
 require_line /tmp/install-launch-cmd.txt "XDG_RUNTIME_DIR=/run/user/$(id -u)"
@@ -253,6 +259,7 @@ fi
 
 bash scripts/install-gtac-client.sh --dry-run --launch --no-fsync --no-esync --availablevidmem --fixture "${work}" >/tmp/install-opt.txt
 grep '^command:' /tmp/install-opt.txt >/tmp/install-opt-cmd.txt
+refuse_line /tmp/install-opt-cmd.txt "%verb%"
 require_line /tmp/install-opt-cmd.txt "PROTON_NO_FSYNC=1"
 require_line /tmp/install-opt-cmd.txt "PROTON_NO_ESYNC=1"
 require_line /tmp/install-opt-cmd.txt "availablevidmem"

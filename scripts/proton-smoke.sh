@@ -49,6 +49,8 @@ ps_dry_run=0
 ps_appid=0
 ps_verb=waitforexitandrun
 ps_smoke_sha256=64cc040b219626dd122fbbbc965e72fec37970cad7d47e75e89020dc189c4f7f
+ps_prefer_dir=""
+ps_workdir=""
 ps_launch=()
 ps_env_assign=()
 ps_exe_args=()
@@ -312,6 +314,13 @@ ps_select_proton() {
     printf '%s\n' "${ps_proton_arg}"
     return 0
   fi
+  if [[ -n ${ps_prefer_dir} ]]; then
+    if [[ -d ${ps_prefer_dir} ]] && ps_is_proton_dir "${ps_prefer_dir}"; then
+      printf '%s\n' "${ps_prefer_dir}"
+      return 0
+    fi
+    printf 'prefix proton is not usable: %s\n' "${ps_prefer_dir}" >&2
+  fi
   best=""
   best_rank=99
   while IFS= read -r dir; do
@@ -480,6 +489,8 @@ ps_build_launch() {
   printf 'proton choice: %s\n' "${proton_dir}"
   if [[ -n ${ps_proton_arg} ]]; then
     printf 'selection note: explicit --proton. Not a measurement of the tool Steam selects for app 12210.\n'
+  elif [[ -n ${ps_prefer_dir} && ${proton_dir} == "${ps_prefer_dir}" ]]; then
+    printf 'selection note: prefix version or config_info names this Proton.\n'
   else
     printf 'selection note: choice, not the tool Steam selects for app 12210. Order is Proton 11.0 (ARM64), then a CachyOS directory, then other non-Experimental directories, then Experimental. Armada'\''s homepage names CachyOS Proton 11.\n'
   fi
@@ -570,7 +581,11 @@ ps_build_launch() {
 
 ps_print_command() {
   local item key val arg
-  printf 'command:'
+  if [[ -n ${ps_workdir} ]]; then
+    printf 'command: ( cd %q &&' "${ps_workdir}"
+  else
+    printf 'command:'
+  fi
   for item in "${ps_env_assign[@]}"; do
     key=${item%%=*}
     val=${item#*=}
@@ -579,7 +594,11 @@ ps_print_command() {
   for arg in "${ps_launch[@]}"; do
     printf ' %q' "${arg}"
   done
-  printf '\n'
+  if [[ -n ${ps_workdir} ]]; then
+    printf ' )\n'
+  else
+    printf '\n'
+  fi
 }
 
 ps_export_env() {

@@ -40,7 +40,7 @@ Display mode comes from `wayland-info` with no arguments. That reads the Wayland
 
 ## 1.0.8.0 depot
 
-`scripts/fetch-108.sh` prints Steam's console command for the owner's 2018 depot and, with `--fetch`, copies that download to a `gtaiv-1080` folder outside `steamapps`. On an SD card library that folder is on the same drive. It keeps the copy only when the file version is 1.0.8.0. `--remove-ce` opens `steam://uninstall/12210` after that check; the script does not delete the game folder. Device behavior is untested on device.
+`scripts/fetch-108.sh` prints Steam's console command for the owner's 2018 depot and, with `--fetch`, copies that download to a `gtaiv-1080` folder outside `steamapps`. On an SD card library that folder is on the same drive. It looks in the `steamrtarm64` client tree as well as library `steamapps/content`, and it does not treat Steam's "Depot download complete" line as proof. It keeps the copy only when the file version is 1.0.8.0 and the tree is not a short download. If the disk that would receive the depot has under 16 GB free, it stops and prints how to quit Steam and symlink `steamrtarm64/steamapps/content` onto the SD card (`--content-to` does that move). `--remove-ce` opens `steam://uninstall/12210` after the check; the script does not delete the game folder. A non-interactive run leaves the Complete Edition in place. The 2026-12-14 device run verified 1.0.8.0 after that symlink; this revision of the checks is untested on device.
 
 Paste this on the Retroid. It prints the Steam command and does not download:
 

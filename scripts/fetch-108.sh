@@ -39,6 +39,12 @@ do_fetch=0
 dry_run=0
 remove_ce=0
 timeout_secs=1800
+content_to=""
+# Steam's own line for this depot was "5258 files, 13678 MB". 16 GB is the
+# free-space bar so a partial fill of the internal disk is not started.
+NEED_FREE_BYTES=16000000000
+STEAM_DEPOT_FILES=5258
+STEAM_DEPOT_MB=13678
 
 usage() {
   cat <<EOF
@@ -60,10 +66,16 @@ Default (no --fetch) prints the command and does not poll, copy, or uninstall.
              Without this flag, a terminal prompts and the default is no.
              The game folder is not deleted by this script.
 --timeout N  Seconds to wait for the depot download (default ${timeout_secs}).
+--content-to DIR
+             Quit Steam first. Move steamrtarm64/steamapps/content to DIR
+             and symlink the old path at DIR. A second run with the same
+             link is a no-op. Refuses to run while Steam is running.
 
 GTAIV_108_DIR overrides the destination. When the Steam library is on
 /run/media/<owner>/<label>, the default destination is that drive's
-gtaiv-1080 directory. Device behavior: untested on device.
+gtaiv-1080 directory. The script does not start the download instructions
+when the filesystem that would receive the depot has under 16 GB free.
+Device behavior: untested on device.
 EOF
 }
 
@@ -144,6 +156,14 @@ parse_args() {
         timeout_secs=$2
         shift 2
         ;;
+      --content-to)
+        if [[ $# -lt 2 || -z ${2:-} ]]; then
+          printf 'fetch-108.sh: --content-to needs a directory\n' >&2
+          exit 2
+        fi
+        content_to=$2
+        shift 2
+        ;;
       *)
         printf 'fetch-108.sh: unknown argument: %s\n' "$1" >&2
         printf 'This script does not accept a username or password.\n' >&2
@@ -179,9 +199,10 @@ Steam's console cannot be driven from this script.
    Or open: steam://open/console
 3. Paste this line into that console:
    ${STEAM_COMMAND}
-4. Wait until Steam prints Depot download complete. The client shows no progress bar.
+4. Wait until the depot tree is complete. Steam has logged "Depot download complete" on an incomplete tree (2026-12-14, internal disk full). This script does not treat that line as proof.
 5. Run this script again with --fetch
 The download needs ownership of app ${APP_ID}. Whether the Complete Edition files have to stay installed for that command is unverified.
+On the steamrtarm64 client the files land in <steam-root>/steamrtarm64/steamapps/content, which on this device is under the small /var/home filesystem unless that content directory is a symlink.
 EOF
 }
 
@@ -249,6 +270,272 @@ depot_exe_for() {
   printf '%s\n' "$1/steamapps/content/app_${APP_ID}/depot_${DEPOT_ID}/GTAIV/GTAIV.exe"
 }
 
+steam_roots() {
+  local home=$1
+  local path
+  if [[ -n ${fixture} ]]; then
+    if [[ -d ${fixture}/steam-root ]]; then
+      printf '%s\n' "${fixture}/steam-root"
+    fi
+    return 0
+  fi
+  local -a candidates=()
+  candidates=(
+    "${home}/.local/share/Steam"
+    "${home}/.steam/steam"
+    "${home}/.steam/root"
+    "${XDG_DATA_HOME:-${home}/.local/share}/Steam"
+    "${home}/.var/app/com.valvesoftware.Steam/data/Steam"
+  )
+  for path in "${candidates[@]}"; do
+    [[ -d ${path} ]] || continue
+    printf '%s\n' "${path}"
+  done
+}
+
+steam_running() {
+  local pid comm
+  local had=0
+  shopt -q nullglob && had=1
+  shopt -s nullglob
+  for pid in /proc/[0-9]*; do
+    comm=$(cat "${pid}/comm" 2>/dev/null || true)
+    case ${comm} in
+      steam | steam.sh)
+        [[ ${had} -eq 1 ]] || shopt -u nullglob
+        return 0
+        ;;
+    esac
+  done
+  [[ ${had} -eq 1 ]] || shopt -u nullglob
+  return 1
+}
+
+prompt_ok() {
+  if [[ -t 0 ]]; then
+    return 0
+  fi
+  if { : </dev/tty; } 2>/dev/null; then
+    return 0
+  fi
+  return 1
+}
+
+existing_parent() {
+  local path=$1
+  while [[ -n ${path} && ${path} != "/" && ! -e ${path} ]]; do
+    path=$(dirname -- "${path}")
+  done
+  printf '%s\n' "${path}"
+}
+
+free_bytes() {
+  local path=$1
+  local target free
+  if [[ -n ${fixture} && -f ${fixture}/free-bytes ]]; then
+    tr -d '[:space:]' <"${fixture}/free-bytes"
+    return 0
+  fi
+  target=$(existing_parent "${path}")
+  if [[ -L ${target} || -e ${target} ]]; then
+    target=$(readlink -f -- "${target}" 2>/dev/null || printf '%s' "${target}")
+  fi
+  free=$(df -B1 -P "${target}" 2>/dev/null | awk 'NR==2 {print $4}')
+  printf '%s\n' "${free}"
+}
+
+space_is_short() {
+  local free=$1
+  [[ ${free} =~ ^[0-9]+$ ]] || return 0
+  ((free < NEED_FREE_BYTES))
+}
+
+print_content_move_help() {
+  local root=$1
+  cat <<EOF
+Do not start download_depot until the filesystem that receives it has ${NEED_FREE_BYTES} bytes free.
+Steam reported this depot as ${STEAM_DEPOT_FILES} files and ${STEAM_DEPOT_MB} MB. On 2026-12-14 the steamrtarm64 client wrote it under its own steamapps/content on the internal /var/home disk, filled that disk, and still logged Depot download complete for an incomplete tree.
+Quit Steam first (steam -shutdown), then move that content directory onto the SD card and symlink it. With the Steam root at ${root}:
+
+  steam -shutdown
+  mkdir -p /run/media/<owner>/<label>/steamapps
+  mv ${root}/steamrtarm64/steamapps/content /run/media/<owner>/<label>/steamapps/content
+  ln -s /run/media/<owner>/<label>/steamapps/content ${root}/steamrtarm64/steamapps/content
+
+The same move is --content-to /run/media/<owner>/<label>/steamapps/content after Steam has quit. A second run that already has that symlink is a no-op.
+EOF
+}
+
+receive_dir() {
+  local home=$1
+  local root content
+  while IFS= read -r root; do
+    [[ -n ${root} ]] || continue
+    content=${root}/steamrtarm64/steamapps/content
+    if [[ -L ${content} ]]; then
+      readlink -f -- "${content}"
+      return 0
+    fi
+    if [[ -d ${content} ]]; then
+      printf '%s\n' "${content}"
+      return 0
+    fi
+    if [[ -d ${root}/steamrtarm64/steamapps ]]; then
+      printf '%s\n' "${root}/steamrtarm64/steamapps"
+      return 0
+    fi
+    if [[ -d ${root} ]]; then
+      printf '%s\n' "${root}"
+      return 0
+    fi
+  done < <(steam_roots "${home}")
+  printf '%s\n' "${home}"
+}
+
+primary_steam_root() {
+  local home=$1
+  local root found=""
+  while IFS= read -r root; do
+    [[ -n ${root} ]] || continue
+    if [[ -d ${root}/steamrtarm64 ]]; then
+      printf '%s\n' "${root}"
+      return 0
+    fi
+    if [[ -z ${found} ]]; then
+      found=${root}
+    fi
+  done < <(steam_roots "${home}")
+  if [[ -n ${found} ]]; then
+    printf '%s\n' "${found}"
+    return 0
+  fi
+  return 1
+}
+
+relocate_content() {
+  local home=$1
+  local dest=$2
+  local root link parent target want
+  if ! root=$(primary_steam_root "${home}"); then
+    printf 'no Steam root found for --content-to\n'
+    return 1
+  fi
+  if steam_running; then
+    printf 'Steam is running. Quit it with steam -shutdown before --content-to.\n'
+    return 1
+  fi
+  link=${root}/steamrtarm64/steamapps/content
+  parent=$(dirname -- "${link}")
+  if [[ -L ${link} ]]; then
+    target=$(readlink -f -- "${link}")
+    want=$(readlink -f -- "${dest}" 2>/dev/null || printf '%s' "${dest}")
+    if [[ ${target} == "${want}" ]]; then
+      printf 'content symlink already points at %s\n' "${dest}"
+      return 0
+    fi
+    printf 'content symlink points at %s, not %s\n' "${target}" "${dest}"
+    return 1
+  fi
+  if [[ -d ${link} && -e ${dest} ]]; then
+    printf 'both %s and %s exist; not moving either\n' "${link}" "${dest}"
+    return 1
+  fi
+  if [[ ${dry_run} -eq 1 ]]; then
+    printf 'dry-run: would move %s to %s and symlink it\n' "${link}" "${dest}"
+    return 0
+  fi
+  mkdir -p -- "${parent}"
+  if [[ -d ${link} ]]; then
+    mkdir -p -- "$(dirname -- "${dest}")"
+    mv -- "${link}" "${dest}"
+  elif [[ ! -e ${dest} ]]; then
+    mkdir -p -- "${dest}"
+  fi
+  ln -s -- "${dest}" "${link}"
+  printf 'linked %s -> %s\n' "${link}" "${dest}"
+}
+
+depot_root_of() {
+  local exe=$1
+  local dir=${exe}
+  dir=$(dirname -- "${dir}")
+  dir=$(dirname -- "${dir}")
+  printf '%s\n' "${dir}"
+}
+
+steamapps_of_depot_exe() {
+  local dir=$1
+  dir=$(dirname -- "${dir}")
+  dir=$(dirname -- "${dir}")
+  dir=$(dirname -- "${dir}")
+  dir=$(dirname -- "${dir}")
+  dir=$(dirname -- "${dir}")
+  printf '%s\n' "${dir}"
+}
+
+state_file_blocks() {
+  local exe=$1
+  local steamapps depot_root state
+  steamapps=$(steamapps_of_depot_exe "${exe}")
+  depot_root=$(depot_root_of "${exe}")
+  local -a candidates=()
+  candidates=(
+    "${steamapps}/downloading/state_${APP_ID}_${DEPOT_ID}.patch"
+    "${depot_root}/state_${APP_ID}_${DEPOT_ID}.patch"
+  )
+  for state in "${candidates[@]}"; do
+    [[ -f ${state} ]] || continue
+    printf 'incomplete: %s is still present\n' "${state}"
+    if grep -a -F -q 'missing' "${state}"; then
+      printf 'incomplete: %s contains the missing sentinel\n' "${state}"
+    fi
+    return 0
+  done
+  return 1
+}
+
+completeness_limits() {
+  local min_files min_bytes
+  if [[ -n ${fixture} && -f ${fixture}/completeness.min ]]; then
+    read -r min_files min_bytes <"${fixture}/completeness.min"
+  elif [[ -n ${fixture} ]]; then
+    min_files=1
+    min_bytes=1
+  else
+    min_files=5200
+    min_bytes=13000000000
+  fi
+  printf '%s %s\n' "${min_files}" "${min_bytes}"
+}
+
+depot_is_complete() {
+  local py=$1
+  local exe=$2
+  local depot_root count bytes limits min_files min_bytes version
+  depot_root=$(depot_root_of "${exe}")
+  if state_file_blocks "${exe}"; then
+    return 1
+  fi
+  version=$(file_version_of "${py}" "${exe}")
+  printf 'depot file version: %s\n' "${version}"
+  if [[ ${version} != "${EXPECTED_VERSION}" ]]; then
+    printf 'error: depot file version is %s, expected %s\n' "${version:-unknown}" "${EXPECTED_VERSION}"
+    return 1
+  fi
+  count=$(find "${depot_root}" -type f | wc -l | tr -d '[:space:]')
+  bytes=$(du -sb "${depot_root}" | awk '{print $1}')
+  limits=$(completeness_limits)
+  min_files=${limits%% *}
+  min_bytes=${limits##* }
+  printf 'depot size: %s files, %s bytes (Steam reported %s files and %s MB)\n' \
+    "${count}" "${bytes}" "${STEAM_DEPOT_FILES}" "${STEAM_DEPOT_MB}"
+  if [[ ${count} -lt ${min_files} || ${bytes} -lt ${min_bytes} ]]; then
+    printf 'error: depot looks incomplete. Steam has logged Depot download complete for a short tree.\n'
+    return 1
+  fi
+  return 0
+}
+
 dest_for() {
   local lib=$1
   local home=$2
@@ -313,11 +600,21 @@ pick_library() {
 }
 
 find_depot_exe() {
-  local lib candidate
+  local home=$1
+  shift
+  local lib candidate root
+  while IFS= read -r root; do
+    [[ -n ${root} ]] || continue
+    candidate=${root}/steamrtarm64/steamapps/content/app_${APP_ID}/depot_${DEPOT_ID}/GTAIV/GTAIV.exe
+    if [[ -f ${candidate} ]]; then
+      printf 'steamrtarm64|%s\n' "${candidate}"
+      return 0
+    fi
+  done < <(steam_roots "${home}")
   for lib in "$@"; do
     candidate=$(depot_exe_for "${lib}")
     if [[ -f ${candidate} ]]; then
-      printf '%s\n' "${candidate}"
+      printf 'library|%s\n' "${candidate}"
       return 0
     fi
   done
@@ -334,9 +631,13 @@ maybe_uninstall() {
     fi
     return 0
   fi
-  if [[ ${remove_ce} -eq 0 && ${dry_run} -eq 0 && -z ${fixture} && -r /dev/tty ]]; then
+  if [[ ${remove_ce} -eq 0 && ${dry_run} -eq 0 && -z ${fixture} ]] && prompt_ok; then
     printf 'Uninstall Complete Edition app %s through Steam (%s)? [y/N] ' "${APP_ID}" "${UNINSTALL_URL}"
-    IFS= read -r answer </dev/tty || answer=""
+    if [[ -t 0 ]]; then
+      IFS= read -r answer || answer=""
+    else
+      IFS= read -r answer </dev/tty || answer=""
+    fi
     case ${answer} in
       y | Y | yes | YES)
         remove_ce=1
@@ -347,7 +648,7 @@ maybe_uninstall() {
         ;;
     esac
   elif [[ ${remove_ce} -eq 0 ]]; then
-    printf 'Complete Edition uninstall not requested. Pass --remove-ce to open %s.\n' "${UNINSTALL_URL}"
+    printf 'non-interactive: leaving Complete Edition in place\n'
     return 0
   fi
   printf 'Steam uninstall URL: %s\n' "${UNINSTALL_URL}"
@@ -432,6 +733,22 @@ run_fetch() {
     return $?
   fi
 
+  local receive free_receive free_dest
+  receive=$(receive_dir "${home}")
+  free_receive=$(free_bytes "${receive}")
+  free_dest=$(free_bytes "${dest}")
+  printf 'depot filesystem: %s free bytes %s\n' "${receive}" "${free_receive}"
+  printf 'destination filesystem free bytes: %s\n' "${free_dest}"
+  if space_is_short "${free_receive}" || space_is_short "${free_dest}"; then
+    printf 'warning: under %s bytes free for the %s MB depot\n' "${NEED_FREE_BYTES}" "${STEAM_DEPOT_MB}"
+    if root=$(primary_steam_root "${home}"); then
+      print_content_move_help "${root}"
+    else
+      print_content_move_help "<steam-root>"
+    fi
+    return 1
+  fi
+
   print_instructions
   if [[ ${dry_run} -eq 0 && ${do_fetch} -eq 0 ]]; then
     if [[ ${remove_ce} -eq 1 ]]; then
@@ -451,24 +768,23 @@ run_fetch() {
     return 0
   fi
 
-  local deadline
+  local deadline found_line found_kind
   deadline=$((SECONDS + timeout_secs))
   while true; do
-    if depot_exe=$(find_depot_exe "${libs[@]}"); then
+    if found_line=$(find_depot_exe "${home}" "${libs[@]}"); then
       break
     fi
     if [[ -n ${fixture} || ${timeout_secs} -eq 0 || ${SECONDS} -ge ${deadline} ]]; then
-      printf 'depot exe not found under steamapps/content/app_%s/depot_%s\n' "${APP_ID}" "${DEPOT_ID}"
+      printf 'depot exe not found under steamrtarm64/steamapps/content or library steamapps/content/app_%s/depot_%s\n' "${APP_ID}" "${DEPOT_ID}"
       return 1
     fi
     printf 'waiting for depot %s\n' "${DEPOT_ID}"
     sleep 5
   done
-  printf 'depot exe: %s\n' "${depot_exe}"
-  version=$(file_version_of "${py}" "${depot_exe}")
-  printf 'depot file version: %s\n' "${version}"
-  if [[ ${version} != "${EXPECTED_VERSION}" ]]; then
-    printf 'error: depot file version is %s, expected %s\n' "${version:-unknown}" "${EXPECTED_VERSION}"
+  found_kind=${found_line%%|*}
+  depot_exe=${found_line#*|}
+  printf 'found depot (%s): %s\n' "${found_kind}" "${depot_exe}"
+  if ! depot_is_complete "${py}" "${depot_exe}"; then
     printf 'The Complete Edition install was not changed.\n'
     return 1
   fi
@@ -508,6 +824,9 @@ main_body() {
     printf 'missing command: python3\n'
     print_instructions
     return 1
+  fi
+  if [[ -n ${content_to} ]]; then
+    relocate_content "${home}" "${content_to}" || return 1
   fi
   run_fetch "${py}" "${home}"
   rc=$?

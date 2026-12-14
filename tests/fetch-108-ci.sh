@@ -79,7 +79,8 @@ ok_log=$(sed -n 's/^log file: //p' /tmp/fetch-ok.txt)
 require_line "${ok_log}" "verified 1.0.8.0"
 require_line "${ok_log}" "file version: 1.0.8.0" || true
 require_line "${ok_log}" "depot file version: 1.0.8.0"
-require_line "${ok_log}" "Complete Edition uninstall not requested"
+require_line "${ok_log}" "found depot (library):"
+require_line "${ok_log}" "non-interactive: leaving Complete Edition in place"
 [[ -f ${work}/media/SR256/gtaiv-1080/GTAIV/GTAIV.exe ]] || fail "verified copy missing"
 [[ -f ${work}/media/SR256/steamapps/common/Grand\ Theft\ Auto\ IV/GTAIV/KEEP_CE ]] || fail "Complete Edition marker was removed"
 python3 scripts/exe_version.py --file "${work}/media/SR256/gtaiv-1080/GTAIV/GTAIV.exe" >/tmp/fetch-verify.txt
@@ -158,5 +159,102 @@ require_line /tmp/exe-device-replay.txt "layout: complete-edition"
 require_line /tmp/exe-device-replay.txt "machine: PE32"
 require_line /tmp/exe-device-replay.txt "file version: 1.2.0.59"
 
-rm -rf "${work}" "${bad}" "${replay}"
+rt=$(mktemp -d)
+python3 - <<PY
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("exe_version", "scripts/exe_version.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+root = Path("${rt}")
+content = root / "steam-root/steamrtarm64/steamapps/content/app_12210/depot_12211/GTAIV"
+content.mkdir(parents=True)
+(content / "GTAIV.exe").write_bytes(mod.build_pe("PE32", (1, 0, 8, 0)))
+(root / "libraryfolders.vdf").write_text(
+    '"libraryfolders"\\n{\\n\\t"0"\\n\\t{\\n\\t\\t"path"\\t\\t"@FIXTURE@/media/SR256"\\n'
+    '\\t\\t"apps"\\n\\t\\t{\\n\\t\\t\\t"12210"\\t\\t"1"\\n\\t\\t}\\n\\t}\\n}\\n'
+)
+(root / "media/SR256").mkdir(parents=True)
+PY
+bash scripts/fetch-108.sh --fetch --fixture "${rt}" >/tmp/fetch-rt.txt
+require_line /tmp/fetch-rt.txt "found depot (steamrtarm64):"
+require_line /tmp/fetch-rt.txt "verified 1.0.8.0"
+
+state=$(mktemp -d)
+python3 - <<PY
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("exe_version", "scripts/exe_version.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+root = Path("${state}")
+content = root / "steam-root/steamrtarm64/steamapps/content/app_12210/depot_12211/GTAIV"
+down = root / "steam-root/steamrtarm64/steamapps/downloading"
+content.mkdir(parents=True)
+down.mkdir(parents=True)
+(content / "GTAIV.exe").write_bytes(mod.build_pe("PE32", (1, 0, 8, 0)))
+(down / "state_12210_12211.patch").write_text("missing chunk\\n")
+(root / "libraryfolders.vdf").write_text('"libraryfolders"\\n{\\n}\\n')
+PY
+set +e
+GTAIV_108_DIR="${state}/out" bash scripts/fetch-108.sh --fetch --fixture "${state}" >/tmp/fetch-state.txt
+state_rc=$?
+set -e
+[[ ${state_rc} -ne 0 ]] || fail "state file should mark the depot incomplete"
+require_line /tmp/fetch-state.txt "state_12210_12211.patch"
+require_line /tmp/fetch-state.txt "missing sentinel"
+[[ ! -e ${state}/out/GTAIV ]] || fail "incomplete state file still copied"
+
+short=$(mktemp -d)
+python3 - <<PY
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("exe_version", "scripts/exe_version.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+root = Path("${short}")
+depot = root / "media/SR256/steamapps/content/app_12210/depot_12211/GTAIV"
+depot.mkdir(parents=True)
+(depot / "GTAIV.exe").write_bytes(mod.build_pe("PE32", (1, 0, 8, 0)))
+(root / "completeness.min").write_text("50 1\\n")
+(root / "libraryfolders.vdf").write_text(
+    '"libraryfolders"\\n{\\n\\t"0"\\n\\t{\\n\\t\\t"path"\\t\\t"@FIXTURE@/media/SR256"\\n'
+    '\\t\\t"apps"\\n\\t\\t{\\n\\t\\t\\t"12210"\\t\\t"1"\\n\\t\\t}\\n\\t}\\n}\\n'
+)
+PY
+set +e
+bash scripts/fetch-108.sh --fetch --fixture "${short}" >/tmp/fetch-short.txt
+short_rc=$?
+set -e
+[[ ${short_rc} -ne 0 ]] || fail "short file count should fail"
+require_line /tmp/fetch-short.txt "depot looks incomplete"
+[[ ! -e ${short}/media/SR256/gtaiv-1080 ]] || fail "incomplete depot was copied"
+
+low=$(mktemp -d)
+printf '1000\n' >"${low}/free-bytes"
+printf '"libraryfolders"\n{\n}\n' >"${low}/libraryfolders.vdf"
+set +e
+bash scripts/fetch-108.sh --fixture "${low}" >/tmp/fetch-low.txt
+low_rc=$?
+set -e
+[[ ${low_rc} -ne 0 ]] || fail "low free space should fail"
+require_line /tmp/fetch-low.txt "under 16000000000 bytes free"
+require_line /tmp/fetch-low.txt "ln -s"
+if grep -F -q 'Paste this line into that console' /tmp/fetch-low.txt; then
+  fail "low space still printed the download instructions"
+fi
+
+move=$(mktemp -d)
+mkdir -p "${move}/steam-root/steamrtarm64/steamapps/content/keep"
+printf 'payload\n' >"${move}/steam-root/steamrtarm64/steamapps/content/keep/file"
+printf '"libraryfolders"\n{\n}\n' >"${move}/libraryfolders.vdf"
+dest="${move}/sd/steamapps/content"
+bash scripts/fetch-108.sh --fixture "${move}" --content-to "${dest}" >/tmp/fetch-move.txt
+[[ -L ${move}/steam-root/steamrtarm64/steamapps/content ]] || fail "content was not symlinked"
+[[ -f ${dest}/keep/file ]] || fail "content payload was not moved"
+require_line /tmp/fetch-move.txt "linked "
+bash scripts/fetch-108.sh --fixture "${move}" --content-to "${dest}" >/tmp/fetch-move-again.txt
+require_line /tmp/fetch-move-again.txt "content symlink already points at"
+
+rm -rf "${work}" "${bad}" "${replay}" "${rt}" "${state}" "${short}" "${low}" "${move}"
 printf 'fetch-108-ci: ok\n'

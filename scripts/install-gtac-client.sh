@@ -34,7 +34,17 @@
 #
 # Proton is selected by scripts/proton-smoke.sh. Installer and launcher
 # runs both use that script's launch, which replaces the toolmanifest
-# placeholder %verb% with waitforexitandrun. Device behavior: untested.
+# placeholder %verb% with waitforexitandrun.
+#
+# Measured 2026-12-14 on the Pocket 6: /silent installed under
+# drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected/
+# install.manifest line 1 is "ModLauncherInstaller 1" and line 2 is the
+# version. The launcher opens only when its working directory is that
+# folder. Launcher.xml was not written by that first server-list launch.
+# The 12210 prefix version file named GE-Proton11-11. A different Proton
+# logs an upgrade and continues.
+#
+# Device behavior of this revision: untested.
 
 set -euo pipefail
 
@@ -65,6 +75,8 @@ check_url=""
 classify_path=""
 partial=""
 gtac_switches=()
+gtac_prefix_version=""
+GTAC_INSTALL_REL="pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
 
 usage() {
   cat <<EOF
@@ -294,27 +306,112 @@ gtac_find_prefix() {
   return 1
 }
 
-gtac_find_launcher() {
+gtac_find_manifest() {
   local prefix=$1
-  local rel found
-  local -a rels=(
-    "pfx/drive_c/Program Files/GTA Connected/Launcher.exe"
-    "pfx/drive_c/Program Files (x86)/GTA Connected/Launcher.exe"
-  )
-  for rel in "${rels[@]}"; do
-    if [[ -f ${prefix}/${rel} ]]; then
-      printf '%s\n' "${prefix}/${rel}"
-      return 0
-    fi
-  done
-  if [[ -d ${prefix} ]]; then
-    found=$(find "${prefix}" -type f -iname 'Launcher.exe' -print -quit 2>/dev/null || true)
-    if [[ -n ${found} ]]; then
+  local candidate found line
+  candidate=${prefix}/${GTAC_INSTALL_REL}/install.manifest
+  if [[ -f ${candidate} ]]; then
+    printf '%s\n' "${candidate}"
+    return 0
+  fi
+  if [[ ! -d ${prefix} ]]; then
+    return 1
+  fi
+  while IFS= read -r found; do
+    [[ -n ${found} ]] || continue
+    line=$(sed -n '1p' "${found}" | tr -d '\r')
+    if [[ ${line} == ModLauncherInstaller* ]]; then
       printf '%s\n' "${found}"
       return 0
     fi
-  fi
+  done < <(find "${prefix}" -type f -name install.manifest -print 2>/dev/null || true)
   return 1
+}
+
+gtac_manifest_field() {
+  local file=$1
+  local number=$2
+  sed -n "${number}p" "${file}" | tr -d '\r'
+}
+
+gtac_read_prefix_files() {
+  local file=$1
+  local text
+  if [[ ! -f ${file} ]]; then
+    printf 'none\n'
+    return 0
+  fi
+  text=$(tr '\n' ' ' <"${file}" | tr -d '\r')
+  if ((${#text} > 400)); then
+    text=${text:0:400}
+  fi
+  printf '%s\n' "${text}"
+}
+
+# Prefer the Proton named by config_info, then by the prefix version file.
+# Sets ps_prefer_dir. Prints the files either way.
+gtac_prefer_prefix_proton() {
+  local home=$1
+  local prefix=$2
+  local info dir base proton_version best
+  ps_prefer_dir=""
+  gtac_prefix_version=""
+  if [[ -f ${prefix}/version ]]; then
+    gtac_prefix_version=$(sed -n '1p' "${prefix}/version" | tr -d '\r')
+  fi
+  info=$(gtac_read_prefix_files "${prefix}/config_info")
+  printf 'prefix version: %s\n' "${gtac_prefix_version:-none}"
+  printf 'prefix config_info: %s\n' "${info}"
+  best=""
+  if [[ ${info} != "none" ]]; then
+    while IFS= read -r dir; do
+      [[ -n ${dir} ]] || continue
+      if printf '%s\n' "${info}" | grep -q -F -- "${dir}"; then
+        if [[ -z ${best} || ${#dir} -gt ${#best} ]]; then
+          best=${dir}
+        fi
+      fi
+    done < <(ps_collect_proton_dirs "${home}" | awk '!seen[$0]++')
+  fi
+  if [[ -n ${best} ]]; then
+    ps_prefer_dir=${best}
+    printf 'proton from prefix config_info: %s\n' "${best}"
+    return 0
+  fi
+  if [[ -z ${gtac_prefix_version} ]]; then
+    return 0
+  fi
+  while IFS= read -r dir; do
+    [[ -n ${dir} ]] || continue
+    base=$(basename -- "${dir}")
+    proton_version=""
+    if [[ -f ${dir}/version ]]; then
+      proton_version=$(tr '\n' ' ' <"${dir}/version" | tr -d '\r')
+    fi
+    if { [[ -n ${proton_version} ]] && printf '%s\n' "${proton_version}" | grep -q -F -- "${gtac_prefix_version}"; } \
+      || printf '%s\n' "${gtac_prefix_version}" | grep -q -F -- "${base}"; then
+      ps_prefer_dir=${dir}
+      printf 'proton from prefix version: %s\n' "${dir}"
+      return 0
+    fi
+  done < <(ps_collect_proton_dirs "${home}" | awk '!seen[$0]++')
+  printf 'prefix version %s did not match an installed Proton directory\n' "${gtac_prefix_version}"
+}
+
+gtac_warn_prefix_mismatch() {
+  local proton_dir=$1
+  local proton_version="" base
+  [[ -n ${gtac_prefix_version} ]] || return 0
+  base=$(basename -- "${proton_dir}")
+  if [[ -f ${proton_dir}/version ]]; then
+    proton_version=$(tr '\n' ' ' <"${proton_dir}/version" | tr -d '\r')
+  fi
+  if { [[ -n ${proton_version} ]] && printf '%s\n' "${proton_version}" | grep -q -F -- "${gtac_prefix_version}"; } \
+    || printf '%s\n' "${gtac_prefix_version}" | grep -q -F -- "${base}"; then
+    return 0
+  fi
+  printf 'warning: prefix version %s does not match %s. Proton may upgrade the prefix.\n' "${gtac_prefix_version}" "${base}"
+  printf 'On 2026-12-14, Proton 11.0 (ARM64) on a GE-Proton11-11 prefix logged "Upgrading prefix from GE-Proton11-11 to 11.0-100", "Prefix has an invalid version?!", and "wine: failed to start C:\\windows\\sysarm32\\rundll32.exe: c0000135", and continued.\n'
 }
 
 gtac_print_game_exe() {
@@ -373,16 +470,25 @@ gtac_launch_extra() {
 }
 
 # Installer and launcher both call this. %verb% becomes waitforexitandrun.
+# The fourth argument is the working directory. The launcher must be
+# started from its install directory or Wine reports it cannot open
+# Launcher.xml.
 gtac_run_proton() {
   local home=$1
   local prefix=$2
   local exe=$3
+  local workdir=${4:-}
   local proton_dir rc
   ps_fixture=${fixture}
   ps_proton_arg=${proton_arg}
   ps_appid=${APP_ID}
+  ps_workdir=${workdir}
   proton_dir=$(ps_select_proton "${home}") || return 1
+  gtac_warn_prefix_mismatch "${proton_dir}"
   ps_build_launch "${home}" "${proton_dir}" "${prefix}" "${exe}" || return 1
+  if [[ -n ${workdir} ]]; then
+    printf 'launch cwd: %s\n' "${workdir}"
+  fi
   ps_print_command
   if [[ ${dry_run} -eq 1 ]]; then
     printf 'dry-run: proton was not started\n'
@@ -390,8 +496,16 @@ gtac_run_proton() {
   fi
   ps_export_env
   set +e
-  "${ps_launch[@]}"
-  rc=$?
+  if [[ -n ${workdir} ]]; then
+    (
+      cd -- "${workdir}"
+      "${ps_launch[@]}"
+    )
+    rc=$?
+  else
+    "${ps_launch[@]}"
+    rc=$?
+  fi
   set -e
   printf 'proton exit: %s\n' "${rc}"
   return "${rc}"
@@ -500,8 +614,10 @@ PY
 
 gtac_main_body() {
   local home=$1
-  local prefix launcher exe type report cache line
+  local prefix launcher exe type report cache line manifest installed_version install_dir
   ps_fixture=${fixture}
+  ps_prefer_dir=""
+  ps_workdir=""
   printf 'client version label: %s\n' "${CLIENT_PAGE_VERSION}"
   printf 'official host: %s\n' "${ALLOWED_HOST}"
   printf 'opt-in flags are off unless requested: --no-fsync, --no-esync, --availablevidmem\n'
@@ -519,20 +635,38 @@ gtac_main_body() {
     printf 'dry-run: prefix does not exist yet: %s\n' "${prefix}"
   fi
   gtac_print_game_exe "${home}"
+  gtac_prefer_prefix_proton "${home}" "${prefix}"
+  printf 'Launcher.xml was not in the install directory after the 2026-12-14 server-list launch. The online stub does not name that file. It is likely written when settings are saved. This script does not write it.\n'
 
+  manifest=""
+  installed_version=""
   launcher=""
-  if launcher=$(gtac_find_launcher "${prefix}"); then
-    printf 'launcher: %s\n' "${launcher}"
-    report=$(python3 "$(ps_parser_py)" --file "${launcher}" || true)
-    printf '%s\n' "${report}"
+  install_dir=""
+  if manifest=$(gtac_find_manifest "${prefix}"); then
+    install_dir=$(dirname -- "${manifest}")
+    printf 'install.manifest: %s\n' "${manifest}"
+    printf 'install.manifest line 1: %s\n' "$(gtac_manifest_field "${manifest}" 1)"
+    installed_version=$(gtac_manifest_field "${manifest}" 2)
+    printf 'installed version: %s\n' "${installed_version:-unknown}"
+    if [[ -f ${install_dir}/Launcher.exe ]]; then
+      launcher=${install_dir}/Launcher.exe
+      printf 'launcher: %s\n' "${launcher}"
+      report=$(python3 "$(ps_parser_py)" --file "${launcher}" || true)
+      printf '%s\n' "${report}"
+    else
+      printf 'launcher: install.manifest present, Launcher.exe missing\n'
+    fi
   else
+    printf 'install.manifest: none\n'
     printf 'launcher: not installed\n'
-    launcher=""
   fi
 
   cache=$(ps_state_dir "${home}")/cache
-  if [[ -n ${launcher} && ${do_reinstall} -eq 0 ]]; then
+  if [[ -n ${installed_version} && ${do_reinstall} -eq 0 ]]; then
     printf 'already installed\n'
+    if [[ ${installed_version} != "${CLIENT_PAGE_VERSION}" ]]; then
+      printf 'installed version %s differs from the downloads-page label %s\n' "${installed_version}" "${CLIENT_PAGE_VERSION}"
+    fi
     printf 'nothing to install\n'
   else
     gtac_download "${cache}" || return 1
@@ -571,10 +705,19 @@ gtac_main_body() {
     done < <(gtac_session_env)
     gtac_run_proton "${home}" "${prefix}" "${exe}" || return 1
     if [[ ${dry_run} -eq 0 ]]; then
-      if launcher=$(gtac_find_launcher "${prefix}"); then
-        printf 'launcher: %s\n' "${launcher}"
+      if manifest=$(gtac_find_manifest "${prefix}"); then
+        install_dir=$(dirname -- "${manifest}")
+        installed_version=$(gtac_manifest_field "${manifest}" 2)
+        printf 'install.manifest: %s\n' "${manifest}"
+        printf 'installed version: %s\n' "${installed_version:-unknown}"
+        if [[ -f ${install_dir}/Launcher.exe ]]; then
+          launcher=${install_dir}/Launcher.exe
+          printf 'launcher: %s\n' "${launcher}"
+        else
+          launcher=""
+        fi
       else
-        printf 'Launcher.exe was not found after the installer.\n'
+        printf 'install.manifest was not found after the installer.\n'
         printf 'If /silent did not finish, run again with --gui and complete the window.\n'
         launcher=""
       fi
@@ -582,8 +725,8 @@ gtac_main_body() {
   fi
 
   if [[ ${do_launch} -eq 1 ]]; then
-    if [[ -z ${launcher} ]]; then
-      printf 'launch follows install when Launcher.exe is present\n'
+    if [[ -z ${launcher} || -z ${install_dir} ]]; then
+      printf 'launch follows install when install.manifest and Launcher.exe are present\n'
       if [[ ${dry_run} -eq 0 ]]; then
         return 1
       fi
@@ -594,7 +737,7 @@ gtac_main_body() {
       ps_exe_args+=(-availablevidmem 2452.0)
     fi
     gtac_launch_extra
-    gtac_run_proton "${home}" "${prefix}" "${launcher}" || return 1
+    gtac_run_proton "${home}" "${prefix}" "${launcher}" "${install_dir}" || return 1
   fi
 }
 

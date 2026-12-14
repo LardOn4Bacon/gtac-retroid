@@ -190,6 +190,8 @@ require_line /tmp/install-dry.txt "this script does not write a launcher config"
 require_line /tmp/install-dry.txt "game exe candidate:"
 require_line /tmp/install-dry.txt "file version: 1.0.8.0"
 require_line /tmp/install-dry.txt "payload url: not present as text in the pinned stub"
+require_line /tmp/install-dry.txt "install.manifest: none"
+require_line /tmp/install-dry.txt "prefix version: none"
 require_line /tmp/install-dry.txt "dry-run: proton was not started"
 require_line /tmp/install-dry.txt "dry-run: log file was not written"
 require_line /tmp/install-dry.txt "selection note: choice, not the tool Steam selects for app 12210"
@@ -233,18 +235,39 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location("exe_version", "scripts/exe_version.py")
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-launcher = Path(sys.argv[1]) / "media/SR256/steamapps/compatdata/12210/pfx/drive_c/Program Files/GTA Connected"
-launcher.mkdir(parents=True)
-(launcher / "Launcher.exe").write_bytes(mod.build_pe("PE32", (1, 10, 2, 0)))
+programs = Path(sys.argv[1]) / "media/SR256/steamapps/compatdata/12210/pfx/drive_c/Program Files/GTA Connected"
+programs.mkdir(parents=True)
+(programs / "Launcher.exe").write_bytes(mod.build_pe("PE32", (1, 10, 2, 0)))
+PY
+bash scripts/install-gtac-client.sh --dry-run --fixture "${work}" >/tmp/install-programs.txt
+require_line /tmp/install-programs.txt "install.manifest: none"
+refuse_line /tmp/install-programs.txt "already installed"
+
+python3 - "${work}" <<'PY'
+import importlib.util
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("exe_version", "scripts/exe_version.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+install = Path(sys.argv[1]) / "media/SR256/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+install.mkdir(parents=True)
+(install / "Launcher.exe").write_bytes(mod.build_pe("PE32", (1, 10, 2, 0)))
+(install / "install.manifest").write_text("ModLauncherInstaller 1\n1.10.2\n", encoding="utf-8")
 PY
 
 unset DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR || true
 bash scripts/install-gtac-client.sh --dry-run --launch --fixture "${work}" >/tmp/install-launch.txt
 require_line /tmp/install-launch.txt "already installed"
 require_line /tmp/install-launch.txt "nothing to install"
+require_line /tmp/install-launch.txt "install.manifest line 1: ModLauncherInstaller 1"
+require_line /tmp/install-launch.txt "installed version: 1.10.2"
 require_line /tmp/install-launch.txt "file version: 1.10.2.0"
+require_line /tmp/install-launch.txt "launch cwd: ${work}/media/SR256/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
 grep '^command:' /tmp/install-launch.txt >/tmp/install-launch-cmd.txt
 require_line /tmp/install-launch-cmd.txt "Launcher.exe"
+require_line /tmp/install-launch-cmd.txt "( cd "
 require_line /tmp/install-launch-cmd.txt "waitforexitandrun"
 refuse_line /tmp/install-launch-cmd.txt "%verb%"
 require_line /tmp/install-launch-cmd.txt "WAYLAND_DISPLAY=wayland-1"
@@ -276,3 +299,35 @@ fi
 if [[ -e "${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)/launched" ]]; then
   fail "idempotent run executed Proton"
 fi
+
+printf 'GE-Proton11-11\n' >"${work}/media/SR256/steamapps/compatdata/12210/version"
+bash scripts/install-gtac-client.sh --dry-run --launch --fixture "${work}" >/tmp/install-mismatch.txt
+require_line /tmp/install-mismatch.txt "prefix version: GE-Proton11-11"
+require_line /tmp/install-mismatch.txt "warning: prefix version GE-Proton11-11 does not match Proton 11.0 (ARM64)"
+require_line /tmp/install-mismatch.txt "Upgrading prefix from GE-Proton11-11 to 11.0-100"
+require_line /tmp/install-mismatch.txt "Prefix has an invalid version?!"
+require_line /tmp/install-mismatch.txt "rundll32.exe: c0000135"
+
+ge="${work}/steam-root/compatibilitytools.d/Proton-GE Latest-aarch64"
+mkdir -p "${ge}"
+printf '#!/bin/sh\nexit 99\n' >"${ge}/proton"
+chmod +x "${ge}/proton"
+printf '1792433767 GE-Proton11-11\n' >"${ge}/version"
+cat >"${ge}/toolmanifest.vdf" <<'EOF'
+"manifest"
+{
+	"commandline"		"/proton %verb%"
+}
+EOF
+bash scripts/install-gtac-client.sh --dry-run --launch --fixture "${work}" >/tmp/install-ge.txt
+require_line /tmp/install-ge.txt "proton from prefix version: ${ge}"
+require_line /tmp/install-ge.txt "selection note: prefix version or config_info names this Proton."
+refuse_line /tmp/install-ge.txt "warning: prefix version GE-Proton11-11 does not match"
+grep '^command:' /tmp/install-ge.txt >/tmp/install-ge-cmd.txt
+refuse_line /tmp/install-ge-cmd.txt "%verb%"
+require_line /tmp/install-ge-cmd.txt "waitforexitandrun"
+
+printf '%s\n' "${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)" >"${work}/media/SR256/steamapps/compatdata/12210/config_info"
+bash scripts/install-gtac-client.sh --dry-run --launch --fixture "${work}" >/tmp/install-config-info.txt
+require_line /tmp/install-config-info.txt "proton from prefix config_info: ${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)"
+require_line /tmp/install-config-info.txt "warning: prefix version GE-Proton11-11 does not match Proton 11.0 (ARM64)"

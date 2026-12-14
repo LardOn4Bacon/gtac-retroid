@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# The launcher and Quick Join scripts, with stand-in Proton files. No gamescope binary.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "${root}"
+
+fail() {
+  printf 'gtac-launch-ci: %s\n' "$1" >&2
+  exit 1
+}
+
+work=$(mktemp -d)
+mkdir -p \
+  "${work}/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected" \
+  "${work}/proton/files/bin-arm64" \
+  "${work}/state" \
+  "${work}/home" \
+  "${work}/bin" \
+  "${work}/config/gtac-retroid"
+touch "${work}/proton/proton"
+touch "${work}/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected/Launcher.exe"
+cat >"${work}/slr" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$@" >>"$GTAC_RECORD"
+exit 0
+EOF
+chmod +x "${work}/slr"
+cat >"${work}/bin/gamescope" <<'EOF'
+#!/bin/sh
+printf 'wrapped\n' >>"$GTAC_RECORD"
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+  shift
+done
+shift
+exec "$@"
+EOF
+chmod +x "${work}/bin/gamescope"
+
+export HOME="${work}/home"
+export XDG_STATE_HOME="${work}/state"
+export PATH="${work}/bin:${PATH}"
+export GTAC_RECORD="${work}/record"
+export GTAC_PFX="${work}/pfx-root"
+mkdir -p "${work}/pfx-root"
+# The launcher dir is passed explicitly so the stand-in tree is used.
+export GTAC_LAUNCHER_DIR="${work}/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+export GTAC_PROTON="${work}/proton"
+export GTAC_SLR="${work}/slr"
+export GTAC_STEAMROOT="${work}/steam"
+export GTAC_LIBRARY="${work}/library"
+export GTAC_WINESERVER="${work}/proton/files/bin-arm64/wineserver"
+mkdir -p "${work}/steam" "${work}/library"
+unset GAMESCOPE_WAYLAND_DISPLAY || true
+unset SteamGameId || true
+
+: >"$GTAC_RECORD"
+bash scripts/gtac-launch.sh
+grep -F -q 'wrapped' "$GTAC_RECORD"
+grep -F -q -- '--verb=waitforexitandrun' "$GTAC_RECORD"
+grep -F -q 'Launcher.exe' "$GTAC_RECORD"
+grep -R -F -q 'desktop mode: wrapping in gamescope' "${work}/state/gtac-retroid"
+grep -R -F -q 'SteamGameId=12210' "${work}/state/gtac-retroid"
+
+: >"$GTAC_RECORD"
+export GAMESCOPE_WAYLAND_DISPLAY=gamescope-0
+export SteamGameId=4242
+bash scripts/gtac-launch.sh /iv /connect 203.0.113.10:22000
+if grep -F -q 'wrapped' "$GTAC_RECORD"; then
+  fail "game mode nested gamescope"
+fi
+grep -F -q '/iv' "$GTAC_RECORD"
+grep -F -q '/connect' "$GTAC_RECORD"
+grep -F -q '203.0.113.10:22000' "$GTAC_RECORD"
+grep -R -F -q 'SteamGameId=4242' "${work}/state/gtac-retroid"
+
+install -m 0755 scripts/gtac-connect.sh "${work}/bin/gtac-connect.sh"
+cat >"${work}/bin/gtac-launch.sh" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$@" >"$GTAC_CONNECT_OUT"
+exit 0
+EOF
+chmod +x "${work}/bin/gtac-launch.sh"
+export XDG_CONFIG_HOME="${work}/config-home"
+export GTAC_CONNECT_OUT="${work}/connect-out"
+mkdir -p "$XDG_CONFIG_HOME"
+bash "${work}/bin/gtac-connect.sh" >"${work}/connect-msg.txt" && fail "empty server file should exit non-zero" || true
+[[ -s ${XDG_CONFIG_HOME}/gtac-retroid/server ]] || fail "example server file was not written"
+grep -F -q '203.0.113.10:22000' "${XDG_CONFIG_HOME}/gtac-retroid/server"
+grep -F -q 'No server is set' "${work}/connect-msg.txt"
+if [[ -e $GTAC_CONNECT_OUT ]]; then
+  fail "empty server file started the launcher"
+fi
+printf '# comment only\n' >"${XDG_CONFIG_HOME}/gtac-retroid/server"
+bash "${work}/bin/gtac-connect.sh" >"${work}/connect-msg2.txt" && fail "comment-only server file should exit non-zero" || true
+grep -F -q 'No server is set' "${work}/connect-msg2.txt"
+printf '203.0.113.10:22000\n' >"${XDG_CONFIG_HOME}/gtac-retroid/server"
+bash "${work}/bin/gtac-connect.sh"
+grep -F -q '/iv' "$GTAC_CONNECT_OUT"
+grep -F -q '/connect' "$GTAC_CONNECT_OUT"
+grep -F -q '203.0.113.10:22000' "$GTAC_CONNECT_OUT"
+echo launch-ok

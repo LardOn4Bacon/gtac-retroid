@@ -121,6 +121,14 @@ Reconciled differences:
 
 Armada describes itself as SteamOS-like Linux for ARM64 handhelds, built on Fedora bootc, with device support from ROCKNIX, and with native ARM64 Steam, FEX, CachyOS Proton 11, and a KDE desktop ([Armada](https://armadaos.dev/), [credits](https://armadaos.dev/project/credits/)). Its overview says FEX and CachyOS Proton 11 are set up so that most Steam games install and launch with no extra setup ([Using Armada](https://armadaos.dev/using-armada/)).
 
+## Launch, verified on device 2026-12-14 (LAN server)
+
+In the KDE desktop session, GTA IV under Proton 11.0 (ARM64) and FEX froze on the loading screen. Presentation stopped after 3 frames. The same launch inside gamescope reached the menu at about 60 fps. Multiplayer frame rate has not been measured.
+
+Steam Game Mode is already inside gamescope, so `scripts/gtac-launch.sh` does not start a second one. It also does not replace `SteamGameId` when that variable is already set. Forcing `SteamGameId=12210` left only the Steam logo, because gamescope focuses the window whose id matches the shortcut. With Steam's own id left in place, Quick Join started from Game Mode and joined a LAN server. After Start at the GTA IV menu, `Launcher.exe /iv /connect host:port` joins that server. The client log showed the server's `/resources` path being fetched. The server address is not stored in this repository. `scripts/gtac-connect.sh` reads `~/.config/gtac-retroid/server`. An empty file is filled with a commented example and the script stops.
+
+`scripts/install-shortcuts.sh` copies both scripts to `~/.local/share/gtac-retroid/` and adds non-Steam shortcuts named "GTA Connected" and "GTA Connected (Quick Join)" in each Steam user's `shortcuts.vdf`. It keeps every shortcut that was already there. Steam has to be closed first.
+
 ## Supported GTA IV builds
 
 ### What GTA Connected publishes

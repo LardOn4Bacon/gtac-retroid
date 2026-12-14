@@ -32,4 +32,32 @@ After the probe is on `main`:
 git clone https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/probe.sh"
 ```
 
-Display mode comes from `wayland-info` with no arguments. That reads the Wayland `wl_output` global, which KDE Plasma and Gamescope both publish, and it does not change the mode. The active mode is the one whose flags include `current`.
+Display mode comes from `wayland-info` with no arguments. That reads the Wayland `wl_output` global, which KDE Plasma and Gamescope both publish, and it does not change the mode. The active mode is the one whose flags include `current`. When `WAYLAND_DISPLAY` is unset, the script queries a discovered `wayland-*` or `gamescope-*` socket before the default display.
+
+## Executable version
+
+`scripts/exe-version.sh` reads Steam `libraryfolders.vdf` for app 12210 and, when `GTAIV.exe` is present, prints whether it is PE32 or PE32+ and its file version. The parser is Python 3's standard library. Wine is not used. The game is not installed on the device yet: the script then prints `not installed` and exits 0. It has not been run on the device.
+
+After this script is on `main`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LardOn4Bacon/gtac-retroid/main/scripts/exe-version.sh | bash
+```
+
+Until that merge, it is on branch `cursor/exe-version-ca81`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LardOn4Bacon/gtac-retroid/cursor/exe-version-ca81/scripts/exe-version.sh | bash
+```
+
+Cloning works as well:
+
+```bash
+git clone -b cursor/exe-version-ca81 https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/exe-version.sh"
+```
+
+After the script is on `main`:
+
+```bash
+git clone https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/exe-version.sh"
+```

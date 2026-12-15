@@ -195,7 +195,7 @@ build_home=$(mktemp -d)
 : >"${build_home}/cmake.log"
 GTAC_LAUNCHER_SRC="${src}" run_case "${build_home}" >"${build_home}/first.txt"
 grep -F -q 'step native-launcher: changed' "${build_home}/first.txt"
-grep -F -q 'no Steam shortcut added' "${build_home}/first.txt"
+grep -F -q 'Steam shortcut "GTA Connected (RP6 Launcher)" runs' "${build_home}/first.txt"
 [[ -x $(launcher_dest "${build_home}") ]] || fail "launcher was not installed"
 grep -F -q 'stub-launcher' "$(launcher_dest "${build_home}")"
 grep -F -q -- '-DGTAC_BUILD_TESTS=OFF' "${build_home}/cmake.log"
@@ -241,9 +241,13 @@ printf 'cmake_minimum_required(VERSION 3.16)\nproject(gtac-rp6-launcher LANGUAGE
 GTAC_LAUNCHER_SRC="${dry_src}" run_case "${dry_home}" --dry-run >"${dry_home}/out.txt"
 grep -F -q 'dry-run: would copy DejaVu Sans' "${dry_home}/out.txt"
 grep -F -q 'dry-run: would build gtac-rp6-launcher' "${dry_home}/out.txt"
+grep -F -q 'dry-run: Steam shortcut "GTA Connected (RP6 Launcher)" would run' "${dry_home}/out.txt"
 grep -F -q 'dry-run: log file was not written' "${dry_home}/out.txt"
 if [[ -e $(font_dest "${dry_home}") || -e $(launcher_dest "${dry_home}") || -e ${dry_src}/build ]]; then
   fail "dry-run wrote a font, binary, or build directory"
+fi
+if [[ -e ${dry_home}/.local/share/gtac-retroid/gtac-native.sh ]]; then
+  fail "dry-run installed gtac-native.sh"
 fi
 if [[ -s ${dry_home}/fc-cache.log || -s ${dry_home}/cmake.log ]]; then
   fail "dry-run ran fc-cache or cmake"

@@ -74,6 +74,66 @@ grep -F -q '/connect' "$GTAC_RECORD"
 grep -F -q '203.0.113.10:22000' "$GTAC_RECORD"
 grep -R -F -q 'SteamGameId=4242' "${work}/state/gtac-retroid"
 
+# Native wrapper: same gamescope split, then the RP6 binary instead of Launcher.exe.
+native_dir=${work}/native
+mkdir -p "${native_dir}"
+install -m 0755 scripts/gtac-session.sh scripts/gtac-native.sh "${native_dir}/"
+cat >"${native_dir}/gtac-controller.sh" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$1" >>"$GTAC_CTL_LOG"
+exit 0
+EOF
+chmod +x "${native_dir}/gtac-controller.sh"
+cat >"${native_dir}/gtac-rp6-launcher" <<'EOF'
+#!/bin/sh
+printf 'native-start\n' >>"$GTAC_RECORD"
+printf 'SteamGameId=%s\n' "${SteamGameId:-}" >>"$GTAC_RECORD"
+exit 0
+EOF
+chmod +x "${native_dir}/gtac-rp6-launcher"
+export GTAC_CTL_LOG="${work}/ctl-log"
+unset GAMESCOPE_WAYLAND_DISPLAY || true
+unset SteamGameId || true
+unset GTAC_INNER || true
+: >"$GTAC_RECORD"
+: >"$GTAC_CTL_LOG"
+bash "${native_dir}/gtac-native.sh"
+grep -F -q 'wrapped' "$GTAC_RECORD"
+grep -F -q 'native-start' "$GTAC_RECORD"
+grep -F -q 'SteamGameId=12210' "$GTAC_RECORD"
+grep -F -q 'load' "$GTAC_CTL_LOG"
+grep -F -q 'restore' "$GTAC_CTL_LOG"
+grep -R -F -q 'desktop mode: wrapping in gamescope' "${work}/state/gtac-retroid"
+grep -R -F -q 'starting: gtac-rp6-launcher' "${work}/state/gtac-retroid"
+
+: >"$GTAC_RECORD"
+: >"$GTAC_CTL_LOG"
+export GAMESCOPE_WAYLAND_DISPLAY=gamescope-0
+export SteamGameId=4242
+bash "${native_dir}/gtac-native.sh"
+if grep -F -q 'wrapped' "$GTAC_RECORD"; then
+  fail "native game mode nested gamescope"
+fi
+grep -F -q 'native-start' "$GTAC_RECORD"
+grep -F -q 'SteamGameId=4242' "$GTAC_RECORD"
+grep -R -F -q 'game mode: Steam'"'"'s gamescope is running, not nesting' "${work}/state/gtac-retroid"
+
+missing_dir=${work}/missing-native
+mkdir -p "${missing_dir}"
+install -m 0755 scripts/gtac-session.sh scripts/gtac-native.sh "${missing_dir}/"
+unset GAMESCOPE_WAYLAND_DISPLAY || true
+unset SteamGameId || true
+record_before=$(wc -c <"$GTAC_RECORD")
+set +e
+bash "${missing_dir}/gtac-native.sh" >"${work}/missing-native-out.txt"
+missing_rc=$?
+set -e
+[[ $missing_rc -ne 0 ]] || fail "missing native binary should exit non-zero"
+record_after=$(wc -c <"$GTAC_RECORD")
+[[ $record_before == "$record_after" ]] || fail "missing native binary started gamescope"
+grep -R -l -F 'missing native launcher:' "${work}/state/gtac-retroid"/native-*.log >/dev/null
+grep -R -F -q 'gtac-rp6-launcher is not installed' "${work}/state/gtac-retroid"/native-*.log
+
 install -m 0755 scripts/gtac-connect.sh "${work}/bin/gtac-connect.sh"
 cat >"${work}/bin/gtac-launch.sh" <<'EOF'
 #!/bin/sh

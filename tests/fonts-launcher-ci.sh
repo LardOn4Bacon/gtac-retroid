@@ -121,6 +121,8 @@ run_case() {
     XDG_DATA_HOME="${home}/.local/share" \
     FC_CACHE_LOG="${home}/fc-cache.log" \
     GTAC_CMAKE_LOG="${home}/cmake.log" \
+    GTAC_TOOLBOX_LOG="${home}/toolbox.log" \
+    GTAC_TOOLBOX_MODE="${GTAC_TOOLBOX_MODE:-absent}" \
     PATH="${fix}/bin:${PATH}" \
     bash scripts/install-v1.sh --fixture "${fix}" "$@"
 }
@@ -223,7 +225,7 @@ run_case "${empty_home}" >"${empty_home}/out.txt"
 empty_rc=$?
 set -e
 [[ ${empty_rc} -eq 0 ]] || fail "missing launcher exited ${empty_rc}"
-grep -F -q 'step native-launcher: skipped (no launcher source or installed binary; set GTAC_LAUNCHER_SRC to a local checkout of gtac-rp6-launcher)' "${empty_home}/out.txt"
+grep -F -q 'step native-launcher: skipped (no launcher source or installed binary; set GTAC_LAUNCHER_BIN to a built gtac-rp6-launcher, or GTAC_LAUNCHER_SRC to a local checkout)' "${empty_home}/out.txt"
 if grep -F -q 'git clone' "${empty_home}/out.txt"; then
   fail "missing launcher tried to clone"
 fi
@@ -245,6 +247,121 @@ if [[ -e $(font_dest "${dry_home}") || -e $(launcher_dest "${dry_home}") || -e $
 fi
 if [[ -s ${dry_home}/fc-cache.log || -s ${dry_home}/cmake.log ]]; then
   fail "dry-run ran fc-cache or cmake"
+fi
+
+write_elf() {
+  python3 - "$1" "$2" <<'PY'
+import struct
+import sys
+path, marker = sys.argv[1:]
+hdr = bytearray(64)
+hdr[0:4] = b"\x7fELF"
+hdr[4] = 2
+hdr[5] = 1
+hdr[6] = 1
+struct.pack_into("<H", hdr, 16, 2)
+struct.pack_into("<H", hdr, 18, 183)
+struct.pack_into("<I", hdr, 20, 1)
+hdr.extend(marker.encode())
+open(path, "wb").write(hdr)
+PY
+  chmod +x "$1"
+}
+
+launcher_backups() {
+  find "$1/.local/state/gtac-retroid/backup" -type f -name 'gtac-rp6-launcher-*' 2>/dev/null || true
+}
+
+# GTAC_LAUNCHER_BIN installs an aarch64 ELF, then a second run changes nothing.
+elf_dir=$(mktemp -d)
+write_elf "${elf_dir}/first" 'launcher-first'
+write_elf "${elf_dir}/second" 'launcher-second'
+bin_install_home=$(mktemp -d)
+GTAC_LAUNCHER_BIN="${elf_dir}/first" run_case "${bin_install_home}" >"${bin_install_home}/first.txt"
+grep -F -q 'step native-launcher: changed' "${bin_install_home}/first.txt"
+cmp -s "${elf_dir}/first" "$(launcher_dest "${bin_install_home}")" || fail "GTAC_LAUNCHER_BIN was not installed"
+if launcher_backups "${bin_install_home}" | grep -q .; then
+  fail "first install backed up a binary that was not there"
+fi
+GTAC_LAUNCHER_BIN="${elf_dir}/first" run_case "${bin_install_home}" >"${bin_install_home}/second.txt"
+grep -F -q 'step native-launcher: unchanged' "${bin_install_home}/second.txt"
+if launcher_backups "${bin_install_home}" | grep -q .; then
+  fail "second run backed up an identical binary"
+fi
+GTAC_LAUNCHER_BIN="${elf_dir}/second" run_case "${bin_install_home}" >"${bin_install_home}/replace.txt"
+grep -F -q 'step native-launcher: changed' "${bin_install_home}/replace.txt"
+cmp -s "${elf_dir}/second" "$(launcher_dest "${bin_install_home}")" || fail "replaced binary was not installed"
+mapfile -t saved < <(launcher_backups "${bin_install_home}")
+[[ ${#saved[@]} -eq 1 ]] || fail "expected one backup of the replaced binary"
+cmp -s "${elf_dir}/first" "${saved[0]}" || fail "backup is not the previous binary"
+
+# A non-ELF file and a missing path are skipped.
+bad_home=$(mktemp -d)
+printf '#!/bin/sh\nexit 0\n' >"${elf_dir}/not-elf"
+chmod +x "${elf_dir}/not-elf"
+GTAC_LAUNCHER_BIN="${elf_dir}/not-elf" run_case "${bad_home}" >"${bad_home}/out.txt"
+grep -F -q 'step native-launcher: skipped (GTAC_LAUNCHER_BIN is not an executable aarch64 ELF:' "${bad_home}/out.txt"
+if [[ -e $(launcher_dest "${bad_home}") ]]; then
+  fail "non-ELF launcher was installed"
+fi
+miss_bin_home=$(mktemp -d)
+GTAC_LAUNCHER_BIN="${elf_dir}/missing-launcher" run_case "${miss_bin_home}" >"${miss_bin_home}/out.txt"
+grep -F -q 'step native-launcher: skipped (GTAC_LAUNCHER_BIN is missing:' "${miss_bin_home}/out.txt"
+
+# Host cmake is absent. The stubbed toolbox command builds in gtac-launcher-build.
+cat >"${fix}/bin/toolbox" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "${GTAC_TOOLBOX_LOG:?}"
+if [ "$1" = "list" ]; then
+  if [ "${GTAC_TOOLBOX_MODE:-absent}" = "present" ]; then
+    printf '%s\n' 'gtac-launcher-build'
+  fi
+  exit 0
+fi
+if [ "$1" = "run" ] && [ "$2" = "-c" ] && [ "$3" = "gtac-launcher-build" ] && [ "$4" = "cmake" ]; then
+  shift 4
+  if [ "$1" = "--build" ]; then
+    mkdir -p "$2"
+    printf 'toolbox-launcher\n' > "$2/gtac-rp6-launcher"
+    chmod +x "$2/gtac-rp6-launcher"
+  fi
+  exit 0
+fi
+printf 'unexpected toolbox: %s\n' "$*" >&2
+exit 1
+EOF
+chmod +x "${fix}/bin/toolbox"
+mv "${fix}/bin/cmake" "${fix}/bin/cmake.host"
+tool_src=$(mktemp -d)
+printf 'cmake_minimum_required(VERSION 3.16)\nproject(gtac-rp6-launcher LANGUAGES NONE)\n' >"${tool_src}/CMakeLists.txt"
+tool_home=$(mktemp -d)
+: >"${tool_home}/toolbox.log"
+GTAC_TOOLBOX_MODE=present GTAC_LAUNCHER_SRC="${tool_src}" run_case "${tool_home}" >"${tool_home}/out.txt"
+grep -F -q 'step native-launcher: changed' "${tool_home}/out.txt"
+grep -F -q 'building in toolbox container gtac-launcher-build' "${tool_home}/out.txt"
+grep -F -q 'run -c gtac-launcher-build cmake' "${tool_home}/toolbox.log"
+grep -F -q 'toolbox-launcher' "$(launcher_dest "${tool_home}")"
+if grep -F -q 'create' "${tool_home}/toolbox.log"; then
+  fail "toolbox fallback created a container"
+fi
+absent_home=$(mktemp -d)
+: >"${absent_home}/toolbox.log"
+GTAC_TOOLBOX_MODE=absent GTAC_LAUNCHER_SRC="${tool_src}" run_case "${absent_home}" >"${absent_home}/out.txt"
+grep -F -q 'step native-launcher: skipped (cmake is not available and toolbox container gtac-launcher-build was not found; set GTAC_LAUNCHER_BIN' "${absent_home}/out.txt"
+if grep -F -q 'run -c' "${absent_home}/toolbox.log"; then
+  fail "missing container still ran a build"
+fi
+mv "${fix}/bin/cmake.host" "${fix}/bin/cmake"
+
+# Dry-run of GTAC_LAUNCHER_BIN writes nothing.
+dry_bin_home=$(mktemp -d)
+GTAC_LAUNCHER_BIN="${elf_dir}/first" run_case "${dry_bin_home}" --dry-run >"${dry_bin_home}/out.txt"
+grep -F -q 'dry-run: would install gtac-rp6-launcher' "${dry_bin_home}/out.txt"
+if [[ -e $(launcher_dest "${dry_bin_home}") ]]; then
+  fail "dry-run installed GTAC_LAUNCHER_BIN"
+fi
+if launcher_backups "${dry_bin_home}" | grep -q .; then
+  fail "dry-run backed up a launcher"
 fi
 
 echo fonts-launcher-ok

@@ -115,7 +115,7 @@ grep -F -q 'fex:' "${home}/dry.txt"
 grep -F -q 'dxvk:' "${home}/dry.txt"
 grep -F -q 'inputplumber:' "${home}/dry.txt"
 grep -F -q 'step fonts: skipped (DejaVu Sans was not found' "${home}/dry.txt"
-grep -F -q 'step native-launcher: skipped (no launcher source or installed binary; set GTAC_LAUNCHER_SRC' "${home}/dry.txt"
+grep -F -q 'step native-launcher: skipped (no launcher source or installed binary; set GTAC_LAUNCHER_BIN' "${home}/dry.txt"
 if [[ -e ${home}/.local/share/gtac-retroid || -e ${home}/.config/gtac-retroid/server ]]; then
   fail "dry-run wrote an install file"
 fi

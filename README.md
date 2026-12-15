@@ -118,7 +118,7 @@ Verified on device 2026-12-14 against a LAN server. On the KDE desktop, GTA IV u
 
 `scripts/gtac-launch.sh` wraps itself in gamescope only when `GAMESCOPE_WAYLAND_DISPLAY` is unset. In Steam Game Mode that variable is already set, so the script does not nest a second gamescope, and it keeps the `SteamGameId` Steam provided. Forcing `12210` there left only the Steam logo. Quick Join is `scripts/gtac-connect.sh`: it reads `host:port` from `~/.config/gtac-retroid/server` and runs `Launcher.exe /iv /connect host:port`. An empty file gets a commented example (`203.0.113.10:22000`) and the script stops. That address is documentation, not a server this repository contacts.
 
-`scripts/install-shortcuts.sh` installs both scripts under `~/.local/share/gtac-retroid/` and adds the two non-Steam shortcuts. It does not remove shortcuts that are already in `shortcuts.vdf`. Close Steam first, or pass `--restart-steam`. The rear-button chat profile is described in [docs/CONTROLLER.md](docs/CONTROLLER.md).
+`scripts/install-shortcuts.sh` installs both scripts under `~/.local/share/gtac-retroid/` and adds the two non-Steam shortcuts. It does not remove shortcuts that are already in `shortcuts.vdf`. Close Steam first, or pass `--restart-steam`. The rear-button chat profile is described in [docs/CONTROLLER.md](docs/CONTROLLER.md). The 1280x720 pin is described in [docs/RESOLUTION.md](docs/RESOLUTION.md).
 
 ```bash
 git clone -b cursor/gtac-launch-ca81 https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/install-shortcuts.sh" --dry-run

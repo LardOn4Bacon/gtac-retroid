@@ -13,7 +13,7 @@ fail() {
 payload_sums() {
   local home=$1
   local share=$home/.local/share/gtac-retroid
-  local server=${XDG_CONFIG_HOME:-$home/.config}/gtac-retroid/server
+  local server=$home/.config/gtac-retroid/server
   local vdf=$2
   sha256sum \
     "$share/gtac-launch.sh" \

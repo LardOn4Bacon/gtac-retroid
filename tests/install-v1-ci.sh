@@ -121,6 +121,14 @@ fi
 if find "${home}/.local/state" -name 'install-v1-*.log' 2>/dev/null | grep -q .; then
   fail "dry-run wrote the v1 log"
 fi
+cfg=${fix}/steam-root/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Rockstar\ Games/GTA\ IV/Settings/SETTINGS.CFG
+reg=${fix}/steam-root/steamapps/compatdata/12210/pfx/user.reg
+if [[ -e ${cfg} ]]; then
+  fail "dry-run wrote SETTINGS.CFG"
+fi
+if grep -F -q 'Mods\\Snow' "${reg}"; then
+  fail "dry-run wrote the Snow key"
+fi
 
 run_v1 "${home}" "${fix}" >"${home}/first.txt"
 grep -F -q 'step controller: changed' "${home}/first.txt"
@@ -128,10 +136,19 @@ grep -F -q 'step connect: changed' "${home}/first.txt"
 grep -F -q 'step shortcuts: changed' "${home}/first.txt"
 grep -F -q 'step server: changed' "${home}/first.txt"
 grep -F -q 'step client: unchanged' "${home}/first.txt"
+grep -F -q 'step settings: changed' "${home}/first.txt"
+grep -F -q 'step snow: changed' "${home}/first.txt"
+[[ $(sha256sum -- "${cfg}" | awk '{print $1}') == 25b36ab149dfb93f9b9516e9fc722ceaf47f2583577c66c8e92f641fe03735a4 ]] || fail "installed SETTINGS.CFG sha256"
+grep -F -q '"Enabled"=dword:00000000' "${reg}"
+if [[ -e ${fix}/steam-root/gtaiv-1080/GTAIV/commandline.txt ]]; then
+  fail "settings step wrote commandline.txt"
+fi
 grep -F -q 'summary:' "${home}/first.txt"
 log1=$(sed -n 's/^install-v1 log: //p' "${home}/first.txt")
 [[ -n ${log1} && -f ${log1} ]] || fail "first run did not write a log"
 grep -F -q 'summary:' "${log1}"
+grep -F -q 'settings: installed tuned SETTINGS.CFG' "${log1}"
+grep -F -q 'snow: set Enabled=dword:00000000' "${log1}"
 vdf=${fix}/steam-root/userdata/1000/config/shortcuts.vdf
 [[ -f ${vdf} ]] || fail "shortcuts.vdf was not created"
 # The server file exists, and its contents stay out of the log.
@@ -144,6 +161,8 @@ grep -F -q 'step controller: unchanged' "${home}/second.txt"
 grep -F -q 'step connect: unchanged' "${home}/second.txt"
 grep -F -q 'step shortcuts: unchanged' "${home}/second.txt"
 grep -F -q 'step server: unchanged' "${home}/second.txt"
+grep -F -q 'step settings: unchanged' "${home}/second.txt"
+grep -F -q 'step snow: unchanged' "${home}/second.txt"
 if grep -F -q '=changed' "${home}/second.txt"; then
   fail "second run reported a change"
 fi

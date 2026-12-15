@@ -2,9 +2,9 @@
 # One command for the pieces of the v1 setup that already exist.
 #
 # Order: preflight, a verified GTA IV 1.0.8.0 exe, the official GTA Connected
-# client, the controller profile and launch scripts, Steam shortcuts, and the
-# Quick Join server file. Later pieces (graphics settings, snow, fonts, the
-# native launcher) are marked skipped.
+# client, the controller profile and launch scripts, Steam shortcuts, the
+# Quick Join server file, the tuned GTA IV graphics bytes, and snow off.
+# Fonts and the native launcher are marked skipped.
 #
 # Preflight only checks. It does not download or replace Proton, FEX, or DXVK.
 # Game files come only from the owner's Steam depot, via scripts/fetch-108.sh.
@@ -465,9 +465,331 @@ EOF
   mark server changed
 }
 
+# Tuned graphics bytes from the 2026-12-14 SETTINGS.CFG. Offset 572 is not
+# one of them: the live file changed that byte later, and the cause is
+# unconfirmed. 0-indexed values: 201=0x01 592=0x06 596=0x04 600=0x06 608=0x00.
+TUNED_SETTINGS_SHA=25b36ab149dfb93f9b9516e9fc722ceaf47f2583577c66c8e92f641fe03735a4
+SETTINGS_BYTES=1469
+
+session_running() {
+  local pid comm
+  [[ -d /proc ]] || return 1
+  for pid in /proc/[0-9]*; do
+    [[ -r ${pid}/comm ]] || continue
+    comm=$(cat "${pid}/comm" 2>/dev/null || true)
+    case ${comm} in
+      GTAIV.exe | wineserver)
+        return 0
+        ;;
+    esac
+  done
+  return 1
+}
+
+# GTAC_PFX is the compatdata/12210 directory, the same override gtac-launch.sh
+# uses. The Wine prefix is the pfx directory inside it.
+compat_root() {
+  if [[ -n ${GTAC_PFX:-} ]]; then
+    printf '%s\n' "${GTAC_PFX}"
+    return 0
+  fi
+  if [[ -n ${fixture} ]]; then
+    printf '%s\n' "${fixture}/steam-root/steamapps/compatdata/12210"
+    return 0
+  fi
+  printf '%s\n' "/run/media/armada/SR256/steamapps/compatdata/12210"
+}
+
+settings_asset() {
+  local dir
+  dir=$(script_dir)
+  printf '%s\n' "${dir}/../assets/gtaiv/SETTINGS.CFG"
+}
+
+asset_ok() {
+  local asset=$1
+  local got
+  [[ -f ${asset} ]] || return 1
+  got=$(sha256sum -- "${asset}")
+  got=${got%% *}
+  [[ ${got} == "${TUNED_SETTINGS_SHA}" ]]
+}
+
+backup_copy() {
+  local src=$1
+  local dir stamp dest
+  dir=${XDG_STATE_HOME:-$HOME/.local/state}/gtac-retroid/backup
+  stamp=$(date -u +%Y%m%dT%H%M%S%NZ)
+  mkdir -p -- "${dir}"
+  dest=${dir}/$(basename -- "${src}")-${stamp}
+  cp -p -- "${src}" "${dest}"
+  printf 'backup: %s\n' "${dest}"
+}
+
+# Read-only. gtac-launch.sh writes -width 1280 and -height 720 at launch.
+note_resolution() {
+  local game cl
+  if [[ -n ${GTAC_GAME_DIR:-} ]]; then
+    game=${GTAC_GAME_DIR}
+  elif [[ -n ${fixture} ]]; then
+    game=${fixture}/steam-root/gtaiv-1080/GTAIV
+  else
+    game=/run/media/armada/SR256/gtaiv-1080/GTAIV
+  fi
+  cl=${game}/commandline.txt
+  if [[ -f ${cl} ]] && grep -qxF -- '-width 1280' "${cl}" && grep -qxF -- '-height 720' "${cl}"; then
+    printf 'commandline.txt: 1280x720 already pinned\n'
+    return 0
+  fi
+  printf 'commandline.txt: 720p pin is applied by gtac-launch.sh at launch\n'
+}
+
+# settings-status, settings-apply, snow-status, snow-apply.
+# Prints one status token. Does not print registry or settings contents.
+prefix_tool() {
+  python3 - "$@" <<'PY'
+import hashlib
+import pathlib
+import sys
+import time
+
+EXPECTED = "25b36ab149dfb93f9b9516e9fc722ceaf47f2583577c66c8e92f641fe03735a4"
+SIZE = 1469
+OFFSETS = (201, 592, 596, 600, 608)
+# On-disk Wine key. Each backslash is stored twice.
+SNOW_HEADER = "[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Mods\\\\Snow]"
+
+
+def tuned_bytes(asset_path):
+    try:
+        data = pathlib.Path(asset_path).read_bytes()
+    except OSError:
+        return None
+    digest = hashlib.sha256(data).hexdigest()
+    if len(data) != SIZE or digest != EXPECTED:
+        return None
+    return data
+
+
+def is_snow_header(line):
+    if not line.startswith(SNOW_HEADER):
+        return False
+    rest = line[len(SNOW_HEADER):]
+    if rest == "":
+        return True
+    return rest.startswith(" ") and rest[1:].isdigit()
+
+
+def enabled_value(line):
+    prefix = '"Enabled"=dword:'
+    if not line.startswith(prefix):
+        return None
+    hexpart = line[len(prefix):]
+    if hexpart == "" or any(c not in "0123456789abcdefABCDEF" for c in hexpart):
+        return None
+    return int(hexpart, 16)
+
+
+def snow_edit(text):
+    nl = "\r\n" if "\r\n" in text else "\n"
+    had_final = text.endswith("\n")
+    lines = text.splitlines()
+    header_at = None
+    for i, line in enumerate(lines):
+        if is_snow_header(line):
+            header_at = i
+            break
+    if header_at is None:
+        if lines and lines[-1] == "":
+            lines = lines[:-1]
+        lines.append(SNOW_HEADER + " " + str(int(time.time())))
+        lines.append('"Enabled"=dword:00000000')
+        body = nl.join(lines)
+        return body + nl
+    end = header_at + 1
+    value_at = None
+    while end < len(lines) and not lines[end].startswith("["):
+        if enabled_value(lines[end]) is not None:
+            value_at = end
+            break
+        end += 1
+    if value_at is None:
+        lines.insert(end, '"Enabled"=dword:00000000')
+    else:
+        if enabled_value(lines[value_at]) == 0:
+            return None
+        lines[value_at] = '"Enabled"=dword:00000000'
+    body = nl.join(lines)
+    if had_final:
+        body += nl
+    return body
+
+
+def main():
+    cmd = sys.argv[1]
+    if cmd in ("settings-status", "settings-apply"):
+        cfg = pathlib.Path(sys.argv[2])
+        asset = tuned_bytes(sys.argv[3])
+        if asset is None:
+            print("bad-asset")
+            return
+        values = {off: asset[off] for off in OFFSETS}
+        if not cfg.is_file():
+            print("missing")
+            return
+        cur = cfg.read_bytes()
+        if len(cur) != SIZE:
+            print("size:%d" % len(cur))
+            return
+        same = all(cur[off] == values[off] for off in OFFSETS)
+        if cmd == "settings-status":
+            print("unchanged" if same else "change")
+            return
+        if same:
+            print("unchanged")
+            return
+        buf = bytearray(cur)
+        for off, value in values.items():
+            buf[off] = value
+        cfg.write_bytes(buf)
+        print("change")
+        return
+    if cmd in ("snow-status", "snow-apply"):
+        reg = pathlib.Path(sys.argv[2])
+        if not reg.is_file():
+            print("missing-file")
+            return
+        raw = reg.read_bytes()
+        if raw.startswith(b"\xff\xfe"):
+            text = raw.decode("utf-16le", errors="replace")
+            encoding = "utf-16le"
+        else:
+            text = raw.decode("utf-8", errors="replace")
+            encoding = "utf-8"
+        edited = snow_edit(text)
+        if edited is None:
+            print("unchanged")
+            return
+        if cmd == "snow-status":
+            print("change")
+            return
+        if encoding == "utf-16le":
+            reg.write_bytes(edited.encode("utf-16le"))
+        else:
+            reg.write_bytes(edited.encode("utf-8"))
+        print("change")
+        return
+    print("bad-command")
+
+
+main()
+PY
+}
+
+step_settings() {
+  local root pfx cfg asset status
+  if session_running; then
+    mark settings "skipped (game or wineserver is running)"
+    return 0
+  fi
+  root=$(compat_root)
+  pfx=${root}/pfx
+  if [[ ! -d ${pfx} ]]; then
+    mark settings "skipped (prefix not found)"
+    return 0
+  fi
+  note_resolution
+  cfg="${pfx}/drive_c/users/steamuser/AppData/Local/Rockstar Games/GTA IV/Settings/SETTINGS.CFG"
+  asset=$(settings_asset)
+  if ! asset_ok "${asset}"; then
+    mark settings "skipped (tuned SETTINGS.CFG asset failed its sha256 check)"
+    return 0
+  fi
+  if [[ ! -f ${cfg} ]]; then
+    if [[ ${dry_run} -eq 1 ]]; then
+      mark settings "unchanged (dry-run: would install tuned SETTINGS.CFG)"
+      return 0
+    fi
+    status=$(prefix_tool settings-status "${cfg}" "${asset}")
+    if [[ ${status} == bad-asset ]]; then
+      mark settings "skipped (tuned SETTINGS.CFG asset failed its sha256 check)"
+      return 0
+    fi
+    mkdir -p -- "$(dirname -- "${cfg}")"
+    cp -- "${asset}" "${cfg}"
+    printf 'settings: installed tuned SETTINGS.CFG\n'
+    mark settings changed
+    return 0
+  fi
+  status=$(prefix_tool settings-status "${cfg}" "${asset}")
+  case ${status} in
+    unchanged)
+      mark settings unchanged
+      ;;
+    bad-asset)
+      mark settings "skipped (tuned SETTINGS.CFG asset failed its sha256 check)"
+      ;;
+    size:*)
+      mark settings "skipped (SETTINGS.CFG is ${status#size:} bytes, expected ${SETTINGS_BYTES})"
+      ;;
+    change)
+      if [[ ${dry_run} -eq 1 ]]; then
+        mark settings "unchanged (dry-run: would set the tuned graphics bytes)"
+        return 0
+      fi
+      backup_copy "${cfg}"
+      status=$(prefix_tool settings-apply "${cfg}" "${asset}")
+      if [[ ${status} != change ]]; then
+        mark settings "skipped (settings apply returned ${status})"
+        return 0
+      fi
+      printf 'settings: set graphics bytes at offsets 201 592 596 600 608\n'
+      mark settings changed
+      ;;
+    *)
+      mark settings "skipped (settings status ${status})"
+      ;;
+  esac
+}
+
+step_snow() {
+  local root reg status
+  if session_running; then
+    mark snow "skipped (game or wineserver is running)"
+    return 0
+  fi
+  root=$(compat_root)
+  reg=${root}/pfx/user.reg
+  if [[ ! -f ${reg} ]]; then
+    mark snow "skipped (user.reg is missing)"
+    return 0
+  fi
+  status=$(prefix_tool snow-status "${reg}")
+  case ${status} in
+    unchanged)
+      mark snow unchanged
+      ;;
+    change)
+      if [[ ${dry_run} -eq 1 ]]; then
+        mark snow "unchanged (dry-run: would set Snow Enabled to 0)"
+        return 0
+      fi
+      backup_copy "${reg}"
+      status=$(prefix_tool snow-apply "${reg}")
+      if [[ ${status} != change ]]; then
+        mark snow "skipped (snow apply returned ${status})"
+        return 0
+      fi
+      printf 'snow: set Enabled=dword:00000000\n'
+      mark snow changed
+      ;;
+    *)
+      mark snow "skipped (snow status ${status})"
+      ;;
+  esac
+}
+
 step_todos() {
-  mark settings "skipped (not implemented)"
-  mark snow "skipped (not implemented)"
   mark fonts "skipped (not implemented)"
   mark native-launcher "skipped (not implemented)"
 }
@@ -509,6 +831,8 @@ run_body() {
         else
           step_shortcuts || true
           step_server
+          step_settings
+          step_snow
           step_todos
         fi
       fi

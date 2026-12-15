@@ -16,7 +16,7 @@ jobs:
       - name: Install shellcheck and mingw
         run: sudo apt-get update && sudo apt-get install -y shellcheck gcc-mingw-w64-i686 python3-jsonschema python3-yaml
       - name: shellcheck
-        run: shellcheck -x scripts/probe.sh scripts/exe-version.sh scripts/fetch-108.sh scripts/proton-smoke.sh scripts/install-gtac-client.sh scripts/gtac-launch.sh scripts/gtac-connect.sh scripts/install-shortcuts.sh scripts/gtac-controller.sh scripts/install-controller.sh tests/probe-ci.sh tests/exe-version-ci.sh tests/fetch-108-ci.sh tests/proton-smoke-ci.sh tests/install-gtac-ci.sh tests/gtac-launch-ci.sh tests/shortcuts-ci.sh tests/no-rfc1918.sh tests/controller-ci.sh tests/resolution-ci.sh tests/install-v1-ci.sh
+        run: shellcheck -x scripts/probe.sh scripts/exe-version.sh scripts/fetch-108.sh scripts/proton-smoke.sh scripts/install-gtac-client.sh scripts/gtac-launch.sh scripts/gtac-connect.sh scripts/install-shortcuts.sh scripts/gtac-controller.sh scripts/install-controller.sh scripts/install-v1.sh tests/probe-ci.sh tests/exe-version-ci.sh tests/fetch-108-ci.sh tests/proton-smoke-ci.sh tests/install-gtac-ci.sh tests/gtac-launch-ci.sh tests/shortcuts-ci.sh tests/no-rfc1918.sh tests/controller-ci.sh tests/resolution-ci.sh tests/install-v1-ci.sh
       - name: Build smoke PE
         run: i686-w64-mingw32-gcc -O2 -mconsole -o /tmp/smoke-i686.exe src/smoke/smoke.c && python3 scripts/exe_version.py --file /tmp/smoke-i686.exe && python3 scripts/exe_version.py --file src/smoke/smoke-i686.exe
       - name: Fixture run

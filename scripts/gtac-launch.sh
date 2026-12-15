@@ -1,15 +1,28 @@
 #!/usr/bin/env bash
 # gtac-launch.sh - start GTA Connected (GTA IV) under Proton 11.0 ARM64 on Armada OS.
 # usage: gtac-launch.sh [Launcher.exe args, e.g. /iv /connect host:port]
-# Game Mode: Steam is already inside gamescope, so run directly.
+# Game Mode runs directly in Steam's gamescope (no nesting); resolution is pinned via commandline.txt.
 # Desktop mode: re-exec under gamescope (the game stalls on its first frames on KDE's XWayland path).
 # Safe to re-run: stops a stale session of this prefix first. Log: ~/.local/state/gtac-retroid/launch-*.log
 #
 # Defaults are the 2026-12-14 device paths. Override them with:
-#   GTAC_PFX GTAC_STEAMROOT GTAC_PROTON GTAC_SLR GTAC_LIBRARY
+#   GTAC_PFX GTAC_STEAMROOT GTAC_PROTON GTAC_SLR GTAC_LIBRARY GTAC_GAME_DIR
 #   GTAC_WINESERVER GTAC_LAUNCHER_DIR GTAC_GAMESCOPE_W GTAC_GAMESCOPE_H
 # set -e is off so a missing wineserver does not skip the launch.
 set -u
+
+ensure_resolution() {
+  local cl="$1" f
+  [ -d "$(dirname "$cl")" ] || return 0
+  touch "$cl"
+  for f in "-width 1280" "-height 720"; do
+    grep -qxF -- "$f" "$cl" || { [ -s "$cl" ] && [ -n "$(tail -c1 "$cl")" ] && echo >> "$cl"; echo "$f" >> "$cl"; echo "commandline.txt: added $f"; }
+  done
+}
+
+if [ "${BASH_SOURCE[0]}" != "$0" ]; then
+  return 0
+fi
 
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/gtac-retroid"
 SELF=$(readlink -f "$0")
@@ -63,6 +76,7 @@ if [ "${GTAC_INNER:-0}" != "1" ]; then
   echo "game mode: Steam's gamescope is running, not nesting"
 fi
 
+ensure_resolution "${GTAC_GAME_DIR:-/run/media/armada/SR256/gtaiv-1080/GTAIV}/commandline.txt"
 cd "$GD" || exit 1
 export STEAM_COMPAT_DATA_PATH="$PFX"
 export STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAMROOT"

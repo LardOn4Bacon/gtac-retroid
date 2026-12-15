@@ -314,7 +314,8 @@ cat >"${fix}/bin/toolbox" <<'EOF'
 printf '%s\n' "$*" >> "${GTAC_TOOLBOX_LOG:?}"
 if [ "$1" = "list" ]; then
   if [ "${GTAC_TOOLBOX_MODE:-absent}" = "present" ]; then
-    printf '%s\n' 'gtac-launcher-build'
+    printf '%s\n' 'CONTAINER ID  CONTAINER NAME  CREATED  STATUS  IMAGE NAME'
+    printf '%s\n' '0123456789ab  gtac-launcher-build  2 hours ago  exited  registry.fedoraproject.org/fedora-toolbox:42'
   fi
   exit 0
 fi
@@ -351,6 +352,18 @@ grep -F -q 'step native-launcher: skipped (cmake is not available and toolbox co
 if grep -F -q 'run -c' "${absent_home}/toolbox.log"; then
   fail "missing container still ran a build"
 fi
+# A stopped container is listed with STATUS exited. Dry-run lists it and does not run it.
+dry_tool_home=$(mktemp -d)
+: >"${dry_tool_home}/toolbox.log"
+GTAC_TOOLBOX_MODE=present GTAC_LAUNCHER_SRC="${tool_src}" run_case "${dry_tool_home}" --dry-run >"${dry_tool_home}/out.txt"
+grep -F -q 'would build' "${dry_tool_home}/out.txt"
+grep -F -q 'list --containers' "${dry_tool_home}/toolbox.log"
+if grep -F -q 'run -c' "${dry_tool_home}/toolbox.log"; then
+  fail "dry-run started the toolbox container"
+fi
+if [[ -e $(launcher_dest "${dry_tool_home}") ]]; then
+  fail "dry-run toolbox build wrote a binary"
+fi
 mv "${fix}/bin/cmake.host" "${fix}/bin/cmake"
 
 # Dry-run of GTAC_LAUNCHER_BIN writes nothing.
@@ -362,6 +375,68 @@ if [[ -e $(launcher_dest "${dry_bin_home}") ]]; then
 fi
 if launcher_backups "${dry_bin_home}" | grep -q .; then
   fail "dry-run backed up a launcher"
+fi
+
+# Known build outputs: pr7 wins, an installed binary is left alone, and a miss skips.
+known_home=$(mktemp -d)
+pr7=${known_home}/.cache/gtac-retroid-test/launcher-src-pr7/build
+old=${known_home}/.cache/gtac-retroid-test/launcher-src/build
+other=${known_home}/.cache/gtac-retroid-test/other/build
+mkdir -p "${pr7}" "${old}" "${other}"
+write_elf "${pr7}/gtac-rp6-launcher" 'known-pr7'
+write_elf "${old}/gtac-rp6-launcher" 'known-old'
+write_elf "${other}/gtac-rp6-launcher" 'known-other'
+run_case "${known_home}" >"${known_home}/first.txt"
+grep -F -q 'step native-launcher: changed' "${known_home}/first.txt"
+grep -F -q "native-launcher: using built binary ${pr7}/gtac-rp6-launcher" "${known_home}/first.txt"
+cmp -s "${pr7}/gtac-rp6-launcher" "$(launcher_dest "${known_home}")" || fail "known path did not install the pr7 build"
+if grep -F -q 'known-old' "$(launcher_dest "${known_home}")"; then
+  fail "older known build was installed"
+fi
+run_case "${known_home}" >"${known_home}/second.txt"
+grep -F -q 'step native-launcher: unchanged' "${known_home}/second.txt"
+grep -F -q 'installed binary kept' "${known_home}/second.txt"
+cmp -s "${pr7}/gtac-rp6-launcher" "$(launcher_dest "${known_home}")" || fail "second run replaced the known binary"
+
+kept_home=$(mktemp -d)
+mkdir -p -- "${kept_home}/.local/share/gtac-retroid" \
+  "${kept_home}/.cache/gtac-retroid-test/launcher-src-pr7/build"
+write_elf "${kept_home}/.cache/gtac-retroid-test/launcher-src-pr7/build/gtac-rp6-launcher" 'known-should-not-replace'
+printf 'already-installed\n' >"$(launcher_dest "${kept_home}")"
+chmod +x "$(launcher_dest "${kept_home}")"
+run_case "${kept_home}" >"${kept_home}/out.txt"
+grep -F -q 'step native-launcher: unchanged' "${kept_home}/out.txt"
+grep -F -q 'installed binary kept' "${kept_home}/out.txt"
+grep -F -q 'already-installed' "$(launcher_dest "${kept_home}")"
+
+# pr7 is present but not an ELF, so the older build is used.
+skip_pr7=$(mktemp -d)
+mkdir -p "${skip_pr7}/.cache/gtac-retroid-test/launcher-src-pr7/build" \
+  "${skip_pr7}/.cache/gtac-retroid-test/launcher-src/build"
+printf 'not-elf\n' >"${skip_pr7}/.cache/gtac-retroid-test/launcher-src-pr7/build/gtac-rp6-launcher"
+chmod +x "${skip_pr7}/.cache/gtac-retroid-test/launcher-src-pr7/build/gtac-rp6-launcher"
+write_elf "${skip_pr7}/.cache/gtac-retroid-test/launcher-src/build/gtac-rp6-launcher" 'known-fallback'
+run_case "${skip_pr7}" >"${skip_pr7}/out.txt"
+grep -F -q 'launcher-src/build/gtac-rp6-launcher' "${skip_pr7}/out.txt"
+cmp -s "${skip_pr7}/.cache/gtac-retroid-test/launcher-src/build/gtac-rp6-launcher" "$(launcher_dest "${skip_pr7}")" || fail "older known build was not used"
+
+none_known=$(mktemp -d)
+mkdir -p "${none_known}/.cache/gtac-retroid-test/launcher-src-pr7/build" \
+  "${none_known}/.cache/gtac-retroid-test/launcher-src/build"
+run_case "${none_known}" >"${none_known}/out.txt"
+grep -F -q 'step native-launcher: skipped (no launcher source or installed binary; set GTAC_LAUNCHER_BIN' "${none_known}/out.txt"
+if [[ -e $(launcher_dest "${none_known}") ]]; then
+  fail "missing known builds still installed a launcher"
+fi
+
+dry_known=$(mktemp -d)
+mkdir -p "${dry_known}/.cache/gtac-retroid-test/launcher-src-pr7/build"
+write_elf "${dry_known}/.cache/gtac-retroid-test/launcher-src-pr7/build/gtac-rp6-launcher" 'known-dry'
+run_case "${dry_known}" --dry-run >"${dry_known}/out.txt"
+grep -F -q 'dry-run: would install gtac-rp6-launcher' "${dry_known}/out.txt"
+grep -F -q 'using built binary' "${dry_known}/out.txt"
+if [[ -e $(launcher_dest "${dry_known}") ]]; then
+  fail "dry-run installed a known build"
 fi
 
 echo fonts-launcher-ok

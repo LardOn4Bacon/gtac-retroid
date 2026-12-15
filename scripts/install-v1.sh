@@ -926,8 +926,12 @@ have_host_cmake() {
   command -v cmake >/dev/null 2>&1
 }
 
+# toolbox list --containers prints a table. A stopped container is still
+# listed, with STATUS exited, configured, or created. toolbox run starts
+# that container, so dry-run must not call it.
 toolbox_build_ready() {
-  local bin list
+  local bin list line field
+  local -a fields
   if [[ -n ${fixture} ]]; then
     bin=${fixture}/bin/toolbox
     [[ -x ${bin} ]] || return 1
@@ -937,7 +941,15 @@ toolbox_build_ready() {
     return 1
   fi
   list=$("${bin}" list --containers 2>/dev/null || true)
-  [[ ${list} == *gtac-launcher-build* ]]
+  while IFS= read -r line; do
+    read -ra fields <<<"${line}"
+    for field in "${fields[@]}"; do
+      if [[ ${field} == gtac-launcher-build ]]; then
+        return 0
+      fi
+    done
+  done <<<"${list}"
+  return 1
 }
 
 run_host_cmake() {
@@ -996,13 +1008,28 @@ install_from_bin() {
   install_launcher_file "${bin}" "${dest}"
 }
 
-# A local checkout only. This never clones gtac-rp6-launcher.
-launcher_src() {
+# These two builds were made on the device. Nothing else under the cache is searched.
+known_launcher_bins() {
+  local cache
+  cache=${HOME}/.cache/gtac-retroid-test
+  printf '%s\n' \
+    "${cache}/launcher-src-pr7/build/gtac-rp6-launcher" \
+    "${cache}/launcher-src/build/gtac-rp6-launcher"
+}
+
+find_known_launcher() {
+  local candidate
+  while IFS= read -r candidate; do
+    if aarch64_elf "${candidate}"; then
+      printf '%s\n' "${candidate}"
+      return 0
+    fi
+  done < <(known_launcher_bins)
+  return 1
+}
+
+launcher_sibling() {
   local repo sibling
-  if [[ -n ${GTAC_LAUNCHER_SRC:-} ]]; then
-    printf '%s\n' "${GTAC_LAUNCHER_SRC}"
-    return 0
-  fi
   if [[ -n ${fixture} ]]; then
     return 1
   fi
@@ -1019,24 +1046,10 @@ note_launcher_shortcut() {
   printf 'native-launcher: no Steam shortcut added; install-shortcuts.sh only writes the GTA Connected entries\n'
 }
 
-step_launcher() {
-  local src dest build built
-  dest=$(launcher_dest)
-  if [[ -n ${GTAC_LAUNCHER_BIN:-} ]]; then
-    install_from_bin "${GTAC_LAUNCHER_BIN}" "${dest}"
-    return 0
-  fi
-  if ! src=$(launcher_src); then
-    if [[ -f ${dest} ]]; then
-      printf 'native-launcher: installed binary kept; no source checkout\n'
-      note_launcher_shortcut
-      mark native-launcher unchanged
-      return 0
-    fi
-    note_launcher_shortcut
-    mark native-launcher "skipped (no launcher source or installed binary; set GTAC_LAUNCHER_BIN to a built gtac-rp6-launcher, or GTAC_LAUNCHER_SRC to a local checkout)"
-    return 0
-  fi
+build_launcher_src() {
+  local src=$1
+  local dest=$2
+  local build built
   if [[ ! -f ${src}/CMakeLists.txt ]]; then
     mark native-launcher "skipped (${src} has no CMakeLists.txt; set GTAC_LAUNCHER_BIN to a built gtac-rp6-launcher, or GTAC_LAUNCHER_SRC to a local checkout)"
     return 0
@@ -1088,6 +1101,37 @@ step_launcher() {
     return 0
   fi
   install_launcher_file "${built}" "${dest}"
+}
+
+step_launcher() {
+  local src dest known
+  dest=$(launcher_dest)
+  if [[ -n ${GTAC_LAUNCHER_BIN:-} ]]; then
+    install_from_bin "${GTAC_LAUNCHER_BIN}" "${dest}"
+    return 0
+  fi
+  if [[ -n ${GTAC_LAUNCHER_SRC:-} ]]; then
+    build_launcher_src "${GTAC_LAUNCHER_SRC}" "${dest}"
+    return 0
+  fi
+  if [[ -f ${dest} ]]; then
+    printf 'native-launcher: installed binary kept; no source checkout\n'
+    note_launcher_shortcut
+    mark native-launcher unchanged
+    return 0
+  fi
+  if known=$(find_known_launcher); then
+    printf 'native-launcher: using built binary %s\n' "${known}"
+    note_launcher_shortcut
+    install_launcher_file "${known}" "${dest}"
+    return 0
+  fi
+  if src=$(launcher_sibling); then
+    build_launcher_src "${src}" "${dest}"
+    return 0
+  fi
+  note_launcher_shortcut
+  mark native-launcher "skipped (no launcher source or installed binary; set GTAC_LAUNCHER_BIN to a built gtac-rp6-launcher, or GTAC_LAUNCHER_SRC to a local checkout)"
 }
 
 run_body() {

@@ -166,10 +166,13 @@ if [[ -e ${bare_home}/.local/share/gtac-retroid ]]; then
 fi
 
 # Steam running skips shortcuts and does not abort the other steps.
-holder=$(mktemp -d)
-cp /bin/sleep "${holder}/steam"
-"${holder}/steam" 120 &
+# /proc/<pid>/comm is the process name, so a copied coreutils binary named
+# steam exits immediately. prctl sets that name on a sleeper instead.
+python3 -c 'import ctypes, time; ctypes.CDLL("libc.so.6").prctl(15, b"steam", 0, 0, 0); time.sleep(120)' &
 holder_pid=$!
+sleep 0.2
+comm=$(cat "/proc/${holder_pid}/comm" 2>/dev/null || true)
+[[ ${comm} == steam ]] || fail "could not start a process named steam"
 steam_home=$(mktemp -d)
 set +e
 run_v1 "${steam_home}" "${fix}" >"${steam_home}/steam.txt"

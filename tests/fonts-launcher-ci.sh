@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# Font and native-launcher fixtures. No Steam client and no real font file.
+# fontconfig and cmake are stubbed. The real gtac-rp6-launcher CMakeLists.txt
+# links OpenSSL, CURL, SDL2, and SDL2_ttf; this fixture does not compile that.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "${root}"
+
+fail() {
+  printf 'fonts-launcher-ci: %s\n' "$1" >&2
+  exit 1
+}
+
+build_fixture() {
+  local fix=$1
+  mkdir -p \
+    "${fix}/bin" \
+    "${fix}/fonts" \
+    "${fix}/steam-root/steamapps/common/Proton 11.0 (ARM64)/files/lib/wine/i386-windows" \
+    "${fix}/steam-root/steamapps/common/SteamLinuxRuntime_4-arm64" \
+    "${fix}/steam-root/userdata/1000/config" \
+    "${fix}/steam-root/gtaiv-1080/GTAIV" \
+    "${fix}/steam-root/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+  printf 'aarch64\n' >"${fix}/arch"
+  printf '#!/bin/sh\nexit 0\n' >"${fix}/bin/gamescope"
+  printf '#!/bin/sh\nexit 0\n' >"${fix}/bin/FEX"
+  printf '#!/bin/sh\nexit 0\n' >"${fix}/bin/busctl"
+  chmod +x "${fix}/bin/gamescope" "${fix}/bin/FEX" "${fix}/bin/busctl"
+  printf '#!/bin/sh\nexit 0\n' >"${fix}/steam-root/steamapps/common/Proton 11.0 (ARM64)/proton"
+  chmod +x "${fix}/steam-root/steamapps/common/Proton 11.0 (ARM64)/proton"
+  : >"${fix}/steam-root/steamapps/common/Proton 11.0 (ARM64)/files/lib/wine/i386-windows/d3d9.dll"
+  printf '#!/bin/sh\nexit 0\n' >"${fix}/steam-root/steamapps/common/SteamLinuxRuntime_4-arm64/_v2-entry-point"
+  chmod +x "${fix}/steam-root/steamapps/common/SteamLinuxRuntime_4-arm64/_v2-entry-point"
+  cat >"${fix}/libraryfolders.vdf" <<'EOF'
+"libraryfolders"
+{
+  "0"
+  {
+    "path" "@FIXTURE@/steam-root"
+    "apps"
+    {
+      "12210" "1"
+    }
+  }
+}
+EOF
+  python3 - "${fix}" <<'PY'
+import importlib.util
+from pathlib import Path
+import sys
+spec = importlib.util.spec_from_file_location("exe_version", "scripts/exe_version.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+fix = Path(sys.argv[1])
+exe = fix / "steam-root/gtaiv-1080/GTAIV/GTAIV.exe"
+exe.write_bytes(mod.build_pe("PE32", (1, 0, 8, 0)))
+launcher = fix / "steam-root/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected/Launcher.exe"
+launcher.write_bytes(mod.build_pe("PE32", (1, 10, 2, 0)))
+(launcher.parent / "install.manifest").write_text("ModLauncherInstaller 1\n1.10.2\n", encoding="utf-8")
+PY
+  local exe zpath escaped
+  exe=${fix}/steam-root/gtaiv-1080/GTAIV/GTAIV.exe
+  zpath=Z:${exe//\//\\}
+  escaped=${zpath//\\/\\\\}
+  cat >"${fix}/steam-root/steamapps/compatdata/12210/pfx/user.reg" <<EOF
+WINE REGISTRY Version 2
+[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected] 1700000000
+"Installation Directory"="C:\\\\users\\\\steamuser\\\\AppData\\\\Local\\\\Jack's Mini Network\\\\Grand Theft Auto Connected"
+[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Uninstall\\\\GTAC] 1700000000
+"DisplayVersion"="1.10.2"
+[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Grand Theft Auto IV] 1700000000
+"Game EXE Path"="${escaped}"
+[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Mods\\\\Snow] 1700000000
+"Enabled"=dword:00000000
+EOF
+  cat >"${fix}/bin/fc-list" <<EOF
+#!/bin/sh
+mode=\$(cat "${fix}/fc-mode")
+dest="\${XDG_DATA_HOME:-\$HOME/.local/share}/fonts/gtac-launcher/DejaVuSans.ttf"
+case "\$mode" in
+  always)
+    printf '%s\\n' 'DejaVu Sans Mono' 'DejaVu Sans'
+    ;;
+  dest)
+    if [ -f "\$dest" ]; then
+      printf '%s\\n' 'DejaVu Sans'
+    fi
+    ;;
+  *)
+    printf '%s\\n' 'Noto Sans CJK JP'
+    ;;
+esac
+exit 0
+EOF
+  cat >"${fix}/bin/fc-cache" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "${FC_CACHE_LOG:?}"
+exit 0
+EOF
+  cat >"${fix}/bin/cmake" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "${GTAC_CMAKE_LOG:?}"
+if [ "$1" = "--build" ]; then
+  mkdir -p "$2"
+  printf 'stub-launcher\n' > "$2/gtac-rp6-launcher"
+  chmod +x "$2/gtac-rp6-launcher"
+fi
+exit 0
+EOF
+  chmod +x "${fix}/bin/fc-list" "${fix}/bin/fc-cache" "${fix}/bin/cmake"
+  printf 'never\n' >"${fix}/fc-mode"
+}
+
+run_case() {
+  local home=$1
+  shift
+  HOME="${home}" \
+    XDG_STATE_HOME="${home}/.local/state" \
+    XDG_CONFIG_HOME="${home}/.config" \
+    XDG_DATA_HOME="${home}/.local/share" \
+    FC_CACHE_LOG="${home}/fc-cache.log" \
+    GTAC_CMAKE_LOG="${home}/cmake.log" \
+    PATH="${fix}/bin:${PATH}" \
+    bash scripts/install-v1.sh --fixture "${fix}" "$@"
+}
+
+font_dest() {
+  printf '%s\n' "$1/.local/share/fonts/gtac-launcher/DejaVuSans.ttf"
+}
+
+launcher_dest() {
+  printf '%s\n' "$1/.local/share/gtac-retroid/gtac-rp6-launcher"
+}
+
+fix=$(mktemp -d)
+build_fixture "${fix}"
+printf 'not-a-font\n' >"${fix}/fonts/DejaVuSans.ttf"
+
+# fc-list already shows DejaVu Sans, including beside DejaVu Sans Mono.
+printf 'always\n' >"${fix}/fc-mode"
+seen_home=$(mktemp -d)
+: >"${seen_home}/fc-cache.log"
+run_case "${seen_home}" >"${seen_home}/out.txt"
+grep -F -q 'step fonts: unchanged' "${seen_home}/out.txt"
+grep -F -q 'fonts: fc-list already shows DejaVu Sans' "${seen_home}/out.txt"
+if [[ -e $(font_dest "${seen_home}") ]]; then
+  fail "visible font was copied again"
+fi
+if [[ -s ${seen_home}/fc-cache.log ]]; then
+  fail "visible font refreshed the cache"
+fi
+
+# A DejaVu file elsewhere is copied, then a second run changes nothing.
+printf 'dest\n' >"${fix}/fc-mode"
+copy_home=$(mktemp -d)
+: >"${copy_home}/fc-cache.log"
+run_case "${copy_home}" >"${copy_home}/first.txt"
+grep -F -q 'step fonts: changed' "${copy_home}/first.txt"
+grep -F -q 'fonts: copied' "${copy_home}/first.txt"
+cmp -s "${fix}/fonts/DejaVuSans.ttf" "$(font_dest "${copy_home}")" || fail "copied font differs"
+grep -F -q 'gtac-launcher' "${copy_home}/fc-cache.log"
+run_case "${copy_home}" >"${copy_home}/second.txt"
+grep -F -q 'step fonts: unchanged' "${copy_home}/second.txt"
+[[ $(wc -l <"${copy_home}/fc-cache.log") -eq 1 ]] || fail "second run called fc-cache again"
+
+# No DejaVu anywhere. The install still exits 0.
+printf 'never\n' >"${fix}/fc-mode"
+rm -f "${fix}/fonts/DejaVuSans.ttf"
+none_home=$(mktemp -d)
+: >"${none_home}/fc-cache.log"
+set +e
+run_case "${none_home}" >"${none_home}/out.txt"
+none_rc=$?
+set -e
+[[ ${none_rc} -eq 0 ]] || fail "missing font exited ${none_rc}"
+grep -F -q 'step fonts: skipped (DejaVu Sans was not found; the launcher can use Liberation Sans or Noto Sans CJK)' "${none_home}/out.txt"
+if [[ -e $(font_dest "${none_home}") ]]; then
+  fail "missing font still copied a file"
+fi
+if [[ -s ${none_home}/fc-cache.log ]]; then
+  fail "missing font ran fc-cache"
+fi
+
+# Local source: the cmake stub stands in for the real SDL build.
+src=$(mktemp -d)
+cat >"${src}/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.16)
+project(gtac-rp6-launcher LANGUAGES NONE)
+# Fixture stand-in. The real target links OpenSSL, CURL, SDL2, and SDL2_ttf.
+EOF
+build_home=$(mktemp -d)
+: >"${build_home}/cmake.log"
+GTAC_LAUNCHER_SRC="${src}" run_case "${build_home}" >"${build_home}/first.txt"
+grep -F -q 'step native-launcher: changed' "${build_home}/first.txt"
+grep -F -q 'no Steam shortcut added' "${build_home}/first.txt"
+[[ -x $(launcher_dest "${build_home}") ]] || fail "launcher was not installed"
+grep -F -q 'stub-launcher' "$(launcher_dest "${build_home}")"
+grep -F -q -- '-DGTAC_BUILD_TESTS=OFF' "${build_home}/cmake.log"
+installed=$(cat "$(launcher_dest "${build_home}")")
+GTAC_LAUNCHER_SRC="${src}" run_case "${build_home}" >"${build_home}/second.txt"
+grep -F -q 'step native-launcher: unchanged' "${build_home}/second.txt"
+[[ $(cat "$(launcher_dest "${build_home}")") == "${installed}" ]] || fail "second build replaced an identical binary"
+
+# An installed binary and no source is left alone.
+bin_home=$(mktemp -d)
+: >"${bin_home}/cmake.log"
+mkdir -p -- "${bin_home}/.local/share/gtac-retroid"
+install -m 0755 "${fix}/bin/busctl" "$(launcher_dest "${bin_home}")"
+before=$(sha256sum -- "$(launcher_dest "${bin_home}")" | awk '{print $1}')
+run_case "${bin_home}" >"${bin_home}/out.txt"
+grep -F -q 'step native-launcher: unchanged' "${bin_home}/out.txt"
+grep -F -q 'installed binary kept' "${bin_home}/out.txt"
+[[ $(sha256sum -- "$(launcher_dest "${bin_home}")" | awk '{print $1}') == "${before}" ]] || fail "installed binary changed"
+if [[ -s ${bin_home}/cmake.log ]]; then
+  fail "no-source install ran cmake"
+fi
+
+# Neither source nor a binary.
+empty_home=$(mktemp -d)
+set +e
+run_case "${empty_home}" >"${empty_home}/out.txt"
+empty_rc=$?
+set -e
+[[ ${empty_rc} -eq 0 ]] || fail "missing launcher exited ${empty_rc}"
+grep -F -q 'step native-launcher: skipped (no launcher source or installed binary; set GTAC_LAUNCHER_SRC to a local checkout of gtac-rp6-launcher)' "${empty_home}/out.txt"
+if grep -F -q 'git clone' "${empty_home}/out.txt"; then
+  fail "missing launcher tried to clone"
+fi
+
+# Dry-run writes neither the font nor a build.
+printf 'not-a-font\n' >"${fix}/fonts/DejaVuSans.ttf"
+printf 'dest\n' >"${fix}/fc-mode"
+dry_home=$(mktemp -d)
+: >"${dry_home}/fc-cache.log"
+: >"${dry_home}/cmake.log"
+dry_src=$(mktemp -d)
+printf 'cmake_minimum_required(VERSION 3.16)\nproject(gtac-rp6-launcher LANGUAGES NONE)\n' >"${dry_src}/CMakeLists.txt"
+GTAC_LAUNCHER_SRC="${dry_src}" run_case "${dry_home}" --dry-run >"${dry_home}/out.txt"
+grep -F -q 'dry-run: would copy DejaVu Sans' "${dry_home}/out.txt"
+grep -F -q 'dry-run: would build gtac-rp6-launcher' "${dry_home}/out.txt"
+grep -F -q 'dry-run: log file was not written' "${dry_home}/out.txt"
+if [[ -e $(font_dest "${dry_home}") || -e $(launcher_dest "${dry_home}") || -e ${dry_src}/build ]]; then
+  fail "dry-run wrote a font, binary, or build directory"
+fi
+if [[ -s ${dry_home}/fc-cache.log || -s ${dry_home}/cmake.log ]]; then
+  fail "dry-run ran fc-cache or cmake"
+fi
+
+echo fonts-launcher-ok

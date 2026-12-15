@@ -3,8 +3,9 @@
 #
 # Order: preflight, a verified GTA IV 1.0.8.0 exe, the official GTA Connected
 # client, the controller profile and launch scripts, Steam shortcuts, the
-# Quick Join server file, the tuned GTA IV graphics bytes, and snow off.
-# Fonts and the native launcher are marked skipped.
+# Quick Join server file, the tuned GTA IV graphics bytes, snow off, a
+# user-visible DejaVu Sans, and the native launcher when a local checkout
+# or an installed binary is already there.
 #
 # Preflight only checks. It does not download or replace Proton, FEX, or DXVK.
 # Game files come only from the owner's Steam depot, via scripts/fetch-108.sh.
@@ -29,6 +30,7 @@ Run the existing setup steps in order. A second run changes nothing.
 --fixture DIR reads that directory instead of the live Steam install.
 
 The log is ~/.local/state/gtac-retroid/install-v1-<stamp>.log.
+GTAC_LAUNCHER_SRC is a local gtac-rp6-launcher checkout. This script does not clone it.
 Untested on device.
 EOF
 }
@@ -789,9 +791,183 @@ step_snow() {
   esac
 }
 
-step_todos() {
-  mark fonts "skipped (not implemented)"
-  mark native-launcher "skipped (not implemented)"
+user_font_dir() {
+  printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}/fonts/gtac-launcher"
+}
+
+# fc-list : family. "DejaVu Sans Mono" does not count.
+dejavu_visible() {
+  local bin line part
+  local -a parts
+  if [[ -n ${fixture} ]]; then
+    bin=${fixture}/bin/fc-list
+    [[ -x ${bin} ]] || return 1
+  elif command -v fc-list >/dev/null 2>&1; then
+    bin=fc-list
+  else
+    return 1
+  fi
+  while IFS= read -r line; do
+    IFS=',' read -ra parts <<<"${line}"
+    for part in "${parts[@]}"; do
+      part=${part#"${part%%[![:space:]]*}"}
+      part=${part%"${part##*[![:space:]]}"}
+      if [[ ${part} == "DejaVu Sans" ]]; then
+        return 0
+      fi
+    done
+  done < <("${bin}" : family 2>/dev/null || true)
+  return 1
+}
+
+find_dejavu_ttf() {
+  local candidate root
+  if [[ -n ${fixture} ]]; then
+    root=${fixture}/fonts
+    if [[ -d ${root} ]]; then
+      find "${root}" -type f -name DejaVuSans.ttf -print -quit 2>/dev/null || true
+    fi
+    return 0
+  fi
+  for candidate in \
+    /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
+    /usr/share/fonts/dejavu/DejaVuSans.ttf \
+    /usr/share/fonts/TTF/DejaVuSans.ttf \
+    /usr/share/fonts/truetype/dejavu-sans-fonts/DejaVuSans.ttf
+  do
+    if [[ -f ${candidate} ]]; then
+      printf '%s\n' "${candidate}"
+      return 0
+    fi
+  done
+  find /usr/share/fonts /usr/local/share/fonts "${XDG_DATA_HOME:-$HOME/.local/share}/fonts" \
+    -type f -name DejaVuSans.ttf -print -quit 2>/dev/null || true
+}
+
+run_fc_cache() {
+  local dir=$1
+  local bin
+  if [[ -n ${fixture} ]]; then
+    bin=${fixture}/bin/fc-cache
+    if [[ -x ${bin} ]]; then
+      "${bin}" -f "${dir}"
+    fi
+    return 0
+  fi
+  if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f "${dir}" >/dev/null 2>&1 || true
+  fi
+}
+
+step_fonts() {
+  local src dest dir
+  if dejavu_visible; then
+    printf 'fonts: fc-list already shows DejaVu Sans\n'
+    mark fonts unchanged
+    return 0
+  fi
+  src=$(find_dejavu_ttf)
+  if [[ -z ${src} ]]; then
+    mark fonts "skipped (DejaVu Sans was not found; the launcher can use Liberation Sans or Noto Sans CJK)"
+    return 0
+  fi
+  dir=$(user_font_dir)
+  dest=${dir}/DejaVuSans.ttf
+  if [[ ${dry_run} -eq 1 ]]; then
+    printf 'fonts: would copy %s and run fc-cache\n' "${src}"
+    mark fonts "unchanged (dry-run: would copy DejaVu Sans into the user font dir and run fc-cache)"
+    return 0
+  fi
+  if [[ ${src} != "${dest}" ]] && { [[ ! -f ${dest} ]] || ! cmp -s "${src}" "${dest}"; }; then
+    mkdir -p -- "${dir}"
+    cp -- "${src}" "${dest}"
+    printf 'fonts: copied %s\n' "${src}"
+  else
+    printf 'fonts: DejaVu Sans is in %s; refreshing the font cache\n' "${dest}"
+  fi
+  run_fc_cache "${dir}"
+  mark fonts changed
+}
+
+launcher_dest() {
+  printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}/gtac-retroid/gtac-rp6-launcher"
+}
+
+# A local checkout only. This never clones gtac-rp6-launcher.
+launcher_src() {
+  local repo sibling
+  if [[ -n ${GTAC_LAUNCHER_SRC:-} ]]; then
+    printf '%s\n' "${GTAC_LAUNCHER_SRC}"
+    return 0
+  fi
+  if [[ -n ${fixture} ]]; then
+    return 1
+  fi
+  repo=$(cd "$(script_dir)/.." && pwd)
+  sibling=$(cd "${repo}/.." && pwd)/gtac-rp6-launcher
+  if [[ -f ${sibling}/CMakeLists.txt ]]; then
+    printf '%s\n' "${sibling}"
+    return 0
+  fi
+  return 1
+}
+
+note_launcher_shortcut() {
+  printf 'native-launcher: no Steam shortcut added; install-shortcuts.sh only writes the GTA Connected entries\n'
+}
+
+step_launcher() {
+  local src dest build built
+  dest=$(launcher_dest)
+  if ! src=$(launcher_src); then
+    if [[ -f ${dest} ]]; then
+      printf 'native-launcher: installed binary kept; no source checkout\n'
+      note_launcher_shortcut
+      mark native-launcher unchanged
+      return 0
+    fi
+    note_launcher_shortcut
+    mark native-launcher "skipped (no launcher source or installed binary; set GTAC_LAUNCHER_SRC to a local checkout of gtac-rp6-launcher)"
+    return 0
+  fi
+  if [[ ! -f ${src}/CMakeLists.txt ]]; then
+    mark native-launcher "skipped (${src} has no CMakeLists.txt; set GTAC_LAUNCHER_SRC to a local checkout of gtac-rp6-launcher)"
+    return 0
+  fi
+  note_launcher_shortcut
+  if [[ ${dry_run} -eq 1 ]]; then
+    printf 'native-launcher: would build %s with cmake and install it when the binary differs\n' "${src}"
+    mark native-launcher "unchanged (dry-run: would build gtac-rp6-launcher and install it if it differs)"
+    return 0
+  fi
+  if ! command -v cmake >/dev/null 2>&1; then
+    if [[ -f ${dest} ]]; then
+      printf 'native-launcher: cmake is not available; kept the installed binary\n'
+      mark native-launcher unchanged
+    else
+      mark native-launcher "skipped (cmake is not available; set GTAC_LAUNCHER_SRC to a local checkout and install cmake to build gtac-rp6-launcher)"
+    fi
+    return 0
+  fi
+  build=${src}/build
+  if ! cmake -S "${src}" -B "${build}" -DGTAC_BUILD_TESTS=OFF; then
+    mark native-launcher "skipped (cmake configure failed)"
+    return 0
+  fi
+  if ! cmake --build "${build}" --target gtac-rp6-launcher; then
+    mark native-launcher "skipped (cmake build failed)"
+    return 0
+  fi
+  built=${build}/gtac-rp6-launcher
+  if [[ ! -f ${built} ]]; then
+    mark native-launcher "skipped (build did not produce gtac-rp6-launcher)"
+    return 0
+  fi
+  if copy_if_diff "${built}" "${dest}" 0755; then
+    mark native-launcher changed
+  else
+    mark native-launcher unchanged
+  fi
 }
 
 run_body() {
@@ -833,7 +1009,8 @@ run_body() {
           step_server
           step_settings
           step_snow
-          step_todos
+          step_fonts
+          step_launcher
         fi
       fi
     fi

@@ -123,3 +123,13 @@ Verified on device 2026-12-14 against a LAN server. On the KDE desktop, GTA IV u
 ```bash
 git clone -b cursor/gtac-launch-ca81 https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/install-shortcuts.sh" --dry-run
 ```
+
+## v1 installer
+
+`scripts/install-v1.sh` runs the setup pieces that already exist: a preflight check, a verified 1.0.8.0 exe, the official GTA Connected client, the controller profile, the launch scripts, and the Steam shortcuts. It does not download Proton, FEX, or DXVK. Game files come only from the owner's Steam depot. GTA Connected, FEX-Emu, Wine, Proton, and DXVK are credited in [PLATFORM.md](PLATFORM.md). Untested on device.
+
+Paste this on the Retroid. It prints each step and writes nothing:
+
+```bash
+git clone -b cursor/install-v1-ca81 https://github.com/LardOn4Bacon/gtac-retroid.git "$HOME/gtac-retroid" && bash "$HOME/gtac-retroid/scripts/install-v1.sh" --dry-run
+```

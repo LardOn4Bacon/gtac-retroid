@@ -76,6 +76,9 @@ echo "SteamGameId=$SteamGameId SteamAppId=$SteamAppId GAMESCOPE_WAYLAND_DISPLAY=
 if [ "${GTAC_HUD:-0}" = "1" ]; then
   export DXVK_HUD=fps
 fi
+# rear buttons: Y (chat) / Enter (send) while the game runs; the previous InputPlumber profile comes back on exit
+CTL="$(dirname "$SELF")/gtac-controller.sh"
+if [ -x "$CTL" ]; then "$CTL" load "$$"; trap '"$CTL" restore' EXIT; trap 'exit 143' TERM INT HUP; fi
 echo "starting: Launcher.exe $*"
 "$SLR" --verb=waitforexitandrun -- "$PROTON/proton" waitforexitandrun "$GD/Launcher.exe" "$@"
 echo "launcher exit rc=$?"

@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ShadowBlip/InputPlumber/v0.83.0/rootfs/usr/share/inputplumber/schema/device_profile_v1.json
+# gtac-retroid: GTA IV through GTA Connected on the Retroid Pocket 6 (Armada OS).
+# Loaded by gtac-controller.sh into InputPlumber (https://github.com/ShadowBlip/InputPlumber, GPL-3.0-or-later)
+# while the game runs, and swapped back to the previous profile when it exits.
+#
+# Only the two rear buttons change. Every other control passes through untouched to
+# InputPlumber's Xbox Elite target, which GTA IV reads as a normal XInput pad (stock layout).
+#
+# RP6 rear buttons, per InputPlumber's capability map rsinput_type1.yaml:
+#   gpio-keys BTN_Z -> LeftPaddle1, gpio-keys BTN_C -> RightPaddle1
+version: 1
+kind: DeviceProfile
+name: GTAC GTA IV (RP6)
+description: Rear left = Y (GTA IV text chat, opens GTAC chat). Rear right = Enter (send chat). Home+X opens Steam's on-screen keyboard in Game Mode.
+mapping:
+  # GTA IV's "Text Chat All" key is Y; GTA Connected uses the game's built-in chat key for IV
+  # (GTAC Player FAQ). T does nothing in IV.
+  - name: Rear left -> Y (open chat)
+    source_event:
+      gamepad:
+        button: LeftPaddle1
+    target_events:
+      - keyboard: KeyY
+  - name: Rear right -> Enter (send chat)
+    source_event:
+      gamepad:
+        button: RightPaddle1
+    target_events:
+      - keyboard: KeyEnter

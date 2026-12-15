@@ -29,6 +29,8 @@ if hits("203.0.113.10:22000"):
 
 paths = [Path("README.md"), Path("PLATFORM.md")]
 paths.extend(Path("scripts").rglob("*"))
+paths.extend(Path("docs").rglob("*"))
+paths.extend(Path("controller").rglob("*"))
 paths.extend(Path(".").glob("*.md"))
 bad = False
 for path in paths:

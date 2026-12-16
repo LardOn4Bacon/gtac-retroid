@@ -13,8 +13,8 @@
 #
 # --dry-run prints the steps and writes nothing.
 # Device behavior of the shortcut writer: the launch command itself was
-# verified on device 2026-12-14 against a LAN server. This installer step
-# has not been re-run there.
+# verified on device 2026-12-14 against a LAN server. Rewriting shortcuts.vdf,
+# including the root end marker, has not been re-run there.
 
 set -euo pipefail
 

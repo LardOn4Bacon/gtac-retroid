@@ -5,6 +5,12 @@ The shortcut appid is crc32(exe + name) with the high bit set, which is the
 formula Steam uses for non-Steam shortcuts. Strings and integers already in
 the file are written back. The merge only appends shortcuts whose exe path
 is not already present.
+
+Steam's file is one binary object, so it ends with that object's 0x08. A
+shortcut whose last field is the tags map therefore ends with four 0x08
+bytes: tags, the shortcut, the shortcuts map, and the root. The reader does
+not keep the root marker. Every write puts it back, including when the input
+was already missing it. A run that adds nothing does not rewrite the file.
 """
 
 import argparse
@@ -62,6 +68,10 @@ def parse_map(data, index):
 
 
 def parse_file(data):
+    """Parse a shortcuts.vdf blob.
+
+    The root object's closing 0x08 is not stored. dump_path writes it back.
+    """
     items = []
     index = 0
     while index < len(data):
@@ -110,6 +120,11 @@ def emit_map(items):
     return bytes(out)
 
 
+def emit_file(items):
+    """Serialize shortcuts.vdf, including the root 0x08 Steam requires."""
+    return emit_map(items) + bytes([TYPE_END])
+
+
 def load_path(path):
     with open(path, "rb") as handle:
         return parse_file(handle.read())
@@ -117,7 +132,7 @@ def load_path(path):
 
 def dump_path(items, path):
     with open(path, "wb") as handle:
-        handle.write(emit_map(items))
+        handle.write(emit_file(items))
 
 
 def normalize_exe(value):

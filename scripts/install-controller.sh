@@ -8,11 +8,15 @@
 #     -> ~/.local/share/gtac-retroid/gtac-controller.sh (mode 755)
 #   scripts/gtac-launch.sh
 #     -> ~/.local/share/gtac-retroid/gtac-launch.sh (mode 755)
+#   scripts/gtac-session.sh
+#     -> ~/.local/share/gtac-retroid/gtac-session.sh (mode 755)
+#   scripts/gtac-native.sh
+#     -> ~/.local/share/gtac-retroid/gtac-native.sh (mode 755)
 #
-# install-shortcuts.sh also copies gtac-launch.sh and gtac-connect.sh to that
-# directory. This script installs the launch script that loads the profile
-# around the game. A second run of either script leaves identical files in
-# place.
+# gtac-launch.sh and gtac-native.sh source gtac-session.sh from the same
+# directory. install-shortcuts.sh also copies those scripts and adds the
+# Steam entries. This script installs the launch scripts that load the
+# profile. A second run of either script leaves identical files in place.
 #
 # A missing inputplumber or busctl is a warning. The copy still succeeds.
 # --dry-run prints the steps and writes nothing, including the log.
@@ -27,10 +31,10 @@ usage() {
   cat <<'EOF'
 usage: install-controller.sh [--dry-run] [--dest DIR]
 
-Copy the GTA IV InputPlumber profile, gtac-controller.sh, and gtac-launch.sh
-into ~/.local/share/gtac-retroid. A file is copied only when its content
-differs. --dry-run writes nothing. Missing inputplumber or busctl is a
-warning, not a failure.
+Copy the GTA IV InputPlumber profile, gtac-controller.sh, gtac-session.sh,
+gtac-launch.sh, and gtac-native.sh into ~/.local/share/gtac-retroid. A file
+is copied only when its content differs. --dry-run writes nothing. Missing
+inputplumber or busctl is a warning, not a failure.
 EOF
 }
 
@@ -123,7 +127,9 @@ main() {
   warn_tools
   install_file "$dir/../controller/inputplumber/gtac-gta4.yaml" "$dest/controller/gtac-gta4.yaml" 0644
   install_file "$dir/gtac-controller.sh" "$dest/gtac-controller.sh" 0755
+  install_file "$dir/gtac-session.sh" "$dest/gtac-session.sh" 0755
   install_file "$dir/gtac-launch.sh" "$dest/gtac-launch.sh" 0755
+  install_file "$dir/gtac-native.sh" "$dest/gtac-native.sh" 0755
 }
 
 main "$@"

@@ -127,7 +127,7 @@ In the KDE desktop session, GTA IV under Proton 11.0 (ARM64) and FEX froze on th
 
 Steam Game Mode is already inside gamescope, so `scripts/gtac-launch.sh` does not start a second one. It also does not replace `SteamGameId` when that variable is already set. Forcing `SteamGameId=12210` left only the Steam logo, because gamescope focuses the window whose id matches the shortcut. With Steam's own id left in place, Quick Join started from Game Mode and joined a LAN server. After Start at the GTA IV menu, `Launcher.exe /iv /connect host:port` joins that server. The client log showed the server's `/resources` path being fetched. The server address is not stored in this repository. `scripts/gtac-connect.sh` reads `~/.config/gtac-retroid/server`. An empty file is filled with a commented example and the script stops.
 
-`scripts/install-shortcuts.sh` copies both scripts to `~/.local/share/gtac-retroid/` and adds non-Steam shortcuts named "GTA Connected" and "GTA Connected (Quick Join)" in each Steam user's `shortcuts.vdf`. It keeps every shortcut that was already there. Steam has to be closed first.
+`scripts/install-shortcuts.sh` copies the launch scripts to `~/.local/share/gtac-retroid/` and adds non-Steam shortcuts named "GTA Connected", "GTA Connected (Quick Join)", and "GTA Connected (RP6 Launcher)" in each Steam user's `shortcuts.vdf`. The RP6 entry runs `gtac-native.sh`. It keeps every shortcut that was already there. Steam has to be closed first.
 
 ## Supported GTA IV builds
 

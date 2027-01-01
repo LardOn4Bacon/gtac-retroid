@@ -18,6 +18,8 @@ payload_sums() {
   sha256sum \
     "$share/gtac-launch.sh" \
     "$share/gtac-connect.sh" \
+    "$share/gtac-native.sh" \
+    "$share/gtac-session.sh" \
     "$share/gtac-controller.sh" \
     "$share/controller/gtac-gta4.yaml" \
     "$server" \
@@ -110,6 +112,7 @@ run_v1 "${home}" "${fix}" --dry-run >"${home}/dry.txt"
 grep -F -q 'step preflight: unchanged' "${home}/dry.txt"
 grep -F -q 'step exe: unchanged' "${home}/dry.txt"
 grep -F -q 'dry-run: would install' "${home}/dry.txt"
+grep -F -q 'dry-run: Steam shortcut "GTA Connected (RP6 Launcher)" would run' "${home}/dry.txt"
 grep -F -q 'dry-run: log file was not written' "${home}/dry.txt"
 grep -F -q 'fex:' "${home}/dry.txt"
 grep -F -q 'dxvk:' "${home}/dry.txt"
@@ -152,6 +155,29 @@ grep -F -q 'settings: installed tuned SETTINGS.CFG' "${log1}"
 grep -F -q 'snow: set Enabled=dword:00000000' "${log1}"
 vdf=${fix}/steam-root/userdata/1000/config/shortcuts.vdf
 [[ -f ${vdf} ]] || fail "shortcuts.vdf was not created"
+[[ -x ${home}/.local/share/gtac-retroid/gtac-native.sh ]] || fail "native wrapper was not installed"
+grep -F -q 'Steam shortcut "GTA Connected (RP6 Launcher)" runs' "${home}/first.txt"
+python3 - "${vdf}" "${home}/.local/share/gtac-retroid" <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+import shortcuts_vdf as vdf
+items = vdf.load_path(sys.argv[1])
+dest = sys.argv[2]
+armada = "/usr/libexec/armada/armada-game-launch %command%"
+names = []
+native = None
+for _key, (kind, entry) in items[0][1][1]:
+    fields = {name: value for name, (_t, value) in entry}
+    names.append(fields["AppName"])
+    if fields["AppName"] == "GTA Connected (RP6 Launcher)":
+        native = fields
+assert names.count("GTA Connected (RP6 Launcher)") == 1, names
+assert names.count("GTA Connected") == 1, names
+assert names.count("GTA Connected (Quick Join)") == 1, names
+assert native is not None
+assert vdf.normalize_exe(native["Exe"]) == dest + "/gtac-native.sh"
+assert native["LaunchOptions"] == armada
+PY
 # The server file exists, and its contents stay out of the log.
 if grep -F -q '203.0.113.10' "${log1}"; then
   fail "log printed the server file"
@@ -169,6 +195,17 @@ if grep -F -q '=changed' "${home}/second.txt"; then
 fi
 sums2=$(payload_sums "${home}" "${vdf}")
 [[ ${sums} == "${sums2}" ]] || fail "second run changed an installed file"
+python3 - "${vdf}" <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+import shortcuts_vdf as vdf
+items = vdf.load_path(sys.argv[1])
+names = []
+for _key, (kind, entry) in items[0][1][1]:
+    fields = {name: value for name, (_t, value) in entry}
+    names.append(fields["AppName"])
+assert names.count("GTA Connected (RP6 Launcher)") == 1, names
+PY
 
 # A missing 1.0.8.0 stops before any install and prints the depot steps.
 bare=$(mktemp -d)
@@ -203,6 +240,21 @@ wait "${holder_pid}" 2>/dev/null || true
 [[ ${steam_rc} -eq 0 ]] || fail "steam-running install exited ${steam_rc}"
 grep -F -q 'step shortcuts: skipped (Steam is running' "${steam_home}/steam.txt"
 grep -F -q 'step controller: changed' "${steam_home}/steam.txt"
+grep -F -q 'Steam shortcut "GTA Connected (RP6 Launcher)" was not written' "${steam_home}/steam.txt"
+if [[ -e ${fix}/steam-root/userdata/1000/config/shortcuts.vdf ]]; then
+  python3 - "${fix}/steam-root/userdata/1000/config/shortcuts.vdf" <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+import shortcuts_vdf as vdf
+items = vdf.load_path(sys.argv[1])
+names = []
+for _key, (_kind, entry) in items[0][1][1]:
+    fields = {name: value for name, (_t, value) in entry}
+    names.append(fields["AppName"])
+# The earlier install already wrote one native entry. Steam running must not add another.
+assert names.count("GTA Connected (RP6 Launcher)") == 1, names
+PY
+fi
 
 # Wrong architecture stops before installing.
 badarch=$(mktemp -d)

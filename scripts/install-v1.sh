@@ -2,10 +2,11 @@
 # One command for the pieces of the v1 setup that already exist.
 #
 # Order: preflight, a verified GTA IV 1.0.8.0 exe, the official GTA Connected
-# client, the controller profile and launch scripts, Steam shortcuts, the
-# Quick Join server file, the tuned GTA IV graphics bytes, snow off, a
-# user-visible DejaVu Sans, and the native launcher from GTAC_LAUNCHER_BIN,
-# a local checkout, or an installed binary.
+# client, the controller profile and launch scripts, Steam shortcuts
+# (including "GTA Connected (RP6 Launcher)" -> gtac-native.sh), the Quick Join
+# server file, the tuned GTA IV graphics bytes, snow off, a user-visible
+# DejaVu Sans, and the native launcher from GTAC_LAUNCHER_BIN, a local
+# checkout, or an installed binary.
 #
 # Preflight only checks. It does not download or replace Proton, FEX, or DXVK.
 # Game files come only from the owner's Steam depot, via scripts/fetch-108.sh.
@@ -1043,7 +1044,18 @@ launcher_sibling() {
 }
 
 note_launcher_shortcut() {
-  printf 'native-launcher: no Steam shortcut added; install-shortcuts.sh only writes the GTA Connected entries\n'
+  local script status
+  script=${XDG_DATA_HOME:-$HOME/.local/share}/gtac-retroid/gtac-native.sh
+  status=${STEP[shortcuts]:-pending}
+  if [[ ${status} == skipped* ]]; then
+    printf 'native-launcher: Steam shortcut "GTA Connected (RP6 Launcher)" was not written: %s\n' "${status}"
+    return 0
+  fi
+  if [[ ${dry_run} -eq 1 ]]; then
+    printf 'native-launcher: dry-run: Steam shortcut "GTA Connected (RP6 Launcher)" would run %s\n' "${script}"
+    return 0
+  fi
+  printf 'native-launcher: Steam shortcut "GTA Connected (RP6 Launcher)" runs %s\n' "${script}"
 }
 
 build_launcher_src() {

@@ -13,7 +13,7 @@ fail() {
 if ! command -v shellcheck >/dev/null 2>&1; then
   fail "shellcheck is not installed"
 fi
-shellcheck scripts/gtac-launch.sh
+shellcheck -x -P SCRIPTDIR scripts/gtac-launch.sh scripts/gtac-session.sh
 
 # shellcheck source=scripts/gtac-launch.sh
 source scripts/gtac-launch.sh

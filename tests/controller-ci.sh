@@ -147,16 +147,22 @@ bash scripts/install-controller.sh >"${ihome}/once.txt"
 yaml="${ihome}/home/.local/share/gtac-retroid/controller/gtac-gta4.yaml"
 helper="${ihome}/home/.local/share/gtac-retroid/gtac-controller.sh"
 launch="${ihome}/home/.local/share/gtac-retroid/gtac-launch.sh"
+session="${ihome}/home/.local/share/gtac-retroid/gtac-session.sh"
+native="${ihome}/home/.local/share/gtac-retroid/gtac-native.sh"
 cmp -s controller/inputplumber/gtac-gta4.yaml "$yaml" || fail "installed profile differs"
 cmp -s scripts/gtac-controller.sh "$helper" || fail "installed helper differs"
 cmp -s scripts/gtac-launch.sh "$launch" || fail "installed launcher differs"
-[[ -x $helper && -x $launch ]] || fail "installed scripts are not executable"
-sum1=$(sha256sum "$yaml" "$helper" "$launch" | sha256sum)
+cmp -s scripts/gtac-session.sh "$session" || fail "installed session script differs"
+cmp -s scripts/gtac-native.sh "$native" || fail "installed native wrapper differs"
+[[ -x $helper && -x $launch && -x $session && -x $native ]] || fail "installed scripts are not executable"
+sum1=$(sha256sum "$yaml" "$helper" "$launch" "$session" "$native" | sha256sum)
 bash scripts/install-controller.sh >"${ihome}/twice.txt"
 grep -F -q "unchanged: $yaml" "${ihome}/twice.txt"
 grep -F -q "unchanged: $helper" "${ihome}/twice.txt"
 grep -F -q "unchanged: $launch" "${ihome}/twice.txt"
-sum2=$(sha256sum "$yaml" "$helper" "$launch" | sha256sum)
+grep -F -q "unchanged: $session" "${ihome}/twice.txt"
+grep -F -q "unchanged: $native" "${ihome}/twice.txt"
+sum2=$(sha256sum "$yaml" "$helper" "$launch" "$session" "$native" | sha256sum)
 [[ $sum1 == "$sum2" ]] || fail "second install changed a file"
 grep -F -q 'unchanged:' "${ihome}/state/gtac-retroid/install.log"
 echo controller-ok

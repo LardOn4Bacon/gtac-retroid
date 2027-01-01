@@ -18,6 +18,10 @@
 
 set -euo pipefail
 
+script_dir_early=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=scripts/gtac-session.sh
+source "${script_dir_early}/gtac-session.sh"
+
 dry_run=0
 fixture=""
 declare -A STEP
@@ -339,10 +343,12 @@ classify_copy_output() {
 }
 
 step_client() {
-  local dir
+  local dir prefix
   local -a args=()
   local out rc
   dir=$(script_dir)
+  prefix=$(compat_root)
+  args+=(--prefix "${prefix}")
   if [[ -n ${fixture} ]]; then
     args+=(--fixture "${fixture}")
   fi
@@ -491,18 +497,32 @@ session_running() {
   return 1
 }
 
-# GTAC_PFX is the compatdata/12210 directory, the same override gtac-launch.sh
-# uses. The Wine prefix is the pfx directory inside it.
+# GTAC_PFX is the compat-data root, the same override gtac-launch.sh uses.
+# The Wine prefix is the pfx directory inside it. The default is
+# <library>/gtac/prefix from scripts/gtac-session.sh, not Steam compatdata.
 compat_root() {
+  local home lib
   if [[ -n ${GTAC_PFX:-} ]]; then
     printf '%s\n' "${GTAC_PFX}"
     return 0
   fi
-  if [[ -n ${fixture} ]]; then
-    printf '%s\n' "${fixture}/steam-root/steamapps/compatdata/12210"
+  home=${HOME}
+  if [[ -n ${GTAC_LIBRARY:-} ]]; then
+    gtac_prefix_for_library "${GTAC_LIBRARY}"
     return 0
   fi
-  printf '%s\n' "/run/media/armada/SR256/steamapps/compatdata/12210"
+  while IFS= read -r lib; do
+    [[ -n ${lib} ]] || continue
+    if [[ -e ${lib}/gtaiv-1080/GTAIV ]]; then
+      gtac_prefix_for_library "${lib}"
+      return 0
+    fi
+  done < <(libraries "${home}")
+  if [[ -n ${fixture} ]]; then
+    gtac_prefix_for_library "${fixture}/steam-root"
+    return 0
+  fi
+  gtac_prefix_for_library "$(gtac_default_library)"
 }
 
 settings_asset() {

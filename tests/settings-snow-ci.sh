@@ -18,7 +18,7 @@ build_fixture() {
     "${fix}/steam-root/steamapps/common/SteamLinuxRuntime_4-arm64" \
     "${fix}/steam-root/userdata/1000/config" \
     "${fix}/steam-root/gtaiv-1080/GTAIV" \
-    "${fix}/steam-root/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+    "${fix}/steam-root/gtac/prefix/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
   printf 'aarch64\n' >"${fix}/arch"
   printf '#!/bin/sh\nexit 0\n' >"${fix}/bin/gamescope"
   printf '#!/bin/sh\nexit 0\n' >"${fix}/bin/FEX"
@@ -52,7 +52,7 @@ spec.loader.exec_module(mod)
 fix = Path(sys.argv[1])
 exe = fix / "steam-root/gtaiv-1080/GTAIV/GTAIV.exe"
 exe.write_bytes(mod.build_pe("PE32", (1, 0, 8, 0)))
-launcher = fix / "steam-root/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected/Launcher.exe"
+launcher = fix / "steam-root/gtac/prefix/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected/Launcher.exe"
 launcher.write_bytes(mod.build_pe("PE32", (1, 10, 2, 0)))
 (launcher.parent / "install.manifest").write_text("ModLauncherInstaller 1\n1.10.2\n", encoding="utf-8")
 PY
@@ -60,10 +60,11 @@ PY
   exe=${fix}/steam-root/gtaiv-1080/GTAIV/GTAIV.exe
   zpath=Z:${exe//\//\\}
   escaped=${zpath//\\/\\\\}
-  cat >"${fix}/steam-root/steamapps/compatdata/12210/pfx/user.reg" <<EOF
+  cat >"${fix}/steam-root/gtac/prefix/pfx/user.reg" <<EOF
 WINE REGISTRY Version 2
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected] 1700000000
 "Installation Directory"="C:\\\\users\\\\steamuser\\\\AppData\\\\Local\\\\Jack's Mini Network\\\\Grand Theft Auto Connected"
+"Game"="gta:iv"
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Uninstall\\\\GTAC] 1700000000
 "DisplayVersion"="1.10.2"
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Grand Theft Auto IV] 1700000000
@@ -117,6 +118,8 @@ write_reg() {
   cat >"${dest}" <<EOF
 WINE REGISTRY Version 2
 # sentinel-do-not-print
+[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected] 1700000000
+"Game"="gta:iv"
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Uninstall\\\\GTAC] 1700000000
 "DisplayVersion"="1.10.2"
 ${snow}

@@ -54,6 +54,30 @@ mkdir -p "${work}/steam" "${work}/library"
 unset GAMESCOPE_WAYLAND_DISPLAY || true
 unset SteamGameId || true
 
+# Default prefix is the library root plus /gtac/prefix, not Steam compatdata.
+saved_pfx=${GTAC_PFX}
+saved_library=${GTAC_LIBRARY}
+unset GTAC_PFX GTAC_LIBRARY
+# shellcheck source=scripts/gtac-session.sh
+. "${root}/scripts/gtac-session.sh"
+gtac_session_defaults
+default_pfx=$PFX
+[[ ${default_pfx} == /run/media/armada/SR256/gtac/prefix ]] || fail "default prefix is ${default_pfx}"
+if [[ ${default_pfx} == *compatdata/12210* ]]; then
+  fail "default prefix still contains compatdata/12210"
+fi
+GTAC_LIBRARY="${work}/library"
+GTAC_PFX="${work}/override-prefix"
+gtac_session_defaults
+[[ ${PFX} == "${work}/override-prefix" ]] || fail "GTAC_PFX did not override the default prefix"
+unset GTAC_PFX
+GTAC_LIBRARY="${work}/library"
+gtac_session_defaults
+[[ ${PFX} == "${work}/library/gtac/prefix" ]] || fail "library-derived prefix is ${PFX}"
+export GTAC_PFX="${saved_pfx}"
+export GTAC_LIBRARY="${saved_library}"
+export GTAC_LAUNCHER_DIR="${work}/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+
 : >"$GTAC_RECORD"
 bash scripts/gtac-launch.sh
 grep -F -q 'wrapped' "$GTAC_RECORD"

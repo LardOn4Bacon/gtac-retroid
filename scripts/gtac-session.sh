@@ -27,12 +27,29 @@ gtac_session_init() {
   fi
 }
 
+# SD-card library root used by the launch scripts when GTAC_LIBRARY is unset.
+# The GTAC prefix is this root plus /gtac/prefix, not Steam's compatdata/12210.
+gtac_default_library() {
+  printf '%s\n' "${GTAC_LIBRARY:-/run/media/armada/SR256}"
+}
+
+# Compat-data root. The Wine prefix is the pfx/ subdirectory.
+# GTAC_PFX overrides. Otherwise the path is <library>/gtac/prefix.
+gtac_prefix_for_library() {
+  local lib=$1
+  if [ -n "${GTAC_PFX:-}" ]; then
+    printf '%s\n' "$GTAC_PFX"
+    return 0
+  fi
+  printf '%s\n' "${lib}/gtac/prefix"
+}
+
 gtac_session_defaults() {
-  PFX=${GTAC_PFX:-/run/media/armada/SR256/steamapps/compatdata/12210}
   STEAMROOT=${GTAC_STEAMROOT:-$HOME/.local/share/Steam}
   PROTON=${GTAC_PROTON:-$STEAMROOT/steamapps/common/Proton 11.0 (ARM64)}
   SLR=${GTAC_SLR:-$STEAMROOT/steamapps/common/SteamLinuxRuntime_4-arm64/_v2-entry-point}
-  LIBRARY=${GTAC_LIBRARY:-/run/media/armada/SR256}
+  LIBRARY=$(gtac_default_library)
+  PFX=$(gtac_prefix_for_library "$LIBRARY")
   WINESERVER=${GTAC_WINESERVER:-$PROTON/files/bin-arm64/wineserver}
   GD=${GTAC_LAUNCHER_DIR:-"$PFX/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"}
   GAMESCOPE_W=${GTAC_GAMESCOPE_W:-1920}

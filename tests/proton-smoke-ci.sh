@@ -183,7 +183,7 @@ require_line /tmp/proton-cachy.txt "launch: proton commandline from toolmanifest
 refuse_line /tmp/proton-cachy.txt "_v2-entry-point"
 
 # The game prefix is not the smoke prefix.
-mkdir -p "${work}/media/SR256/steamapps/compatdata/12210"
+mkdir -p "${work}/media/SR256/steamapps/compatdata/12210" "${work}/media/SR256/gtac/prefix"
 set +e
 bash scripts/proton-smoke.sh --dry-run --fixture "${work}" \
   --prefix "${work}/media/SR256/steamapps/compatdata/12210" >/tmp/proton-refuse.txt 2>&1
@@ -191,6 +191,13 @@ refuse_rc=$?
 set -e
 [[ ${refuse_rc} -ne 0 ]] || fail "12210 prefix was accepted"
 require_line /tmp/proton-refuse.txt "refusing the app 12210 prefix"
+set +e
+bash scripts/proton-smoke.sh --dry-run --fixture "${work}" \
+  --prefix "${work}/media/SR256/gtac/prefix" >/tmp/proton-refuse-gtac.txt 2>&1
+refuse_gtac_rc=$?
+set -e
+[[ ${refuse_gtac_rc} -ne 0 ]] || fail "GTAC client prefix was accepted"
+require_line /tmp/proton-refuse-gtac.txt "refusing the GTAC client prefix"
 
 # A good marker skips the launch.
 marker=${XDG_STATE_HOME}/gtac-retroid/smoke-marker

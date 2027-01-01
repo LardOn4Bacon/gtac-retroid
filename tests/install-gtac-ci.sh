@@ -103,6 +103,7 @@ bash scripts/install-gtac-client.sh --classify "${work}/both.bin" >/tmp/install-
 require_line /tmp/install-class.txt "unknown"
 
 mkdir -p "${work}/home" "${work}/bin" "${work}/steam-root/config" \
+  "${work}/media/SR256/gtac/prefix" \
   "${work}/media/SR256/steamapps/compatdata/12210" \
   "${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)" \
   "${work}/media/SR256/steamapps/common/SteamLinuxRuntime_4-arm64"
@@ -208,8 +209,11 @@ require_line /tmp/install-cmd.txt "_v2-entry-point"
 require_line /tmp/install-cmd.txt "--verb=waitforexitandrun"
 require_line /tmp/install-cmd.txt "waitforexitandrun"
 refuse_line /tmp/install-cmd.txt "%verb%"
-require_line /tmp/install-cmd.txt "compatdata/12210"
+require_line /tmp/install-dry.txt "prefix: ${work}/media/SR256/gtac/prefix"
+require_line /tmp/install-cmd.txt "gtac/prefix"
 require_line /tmp/install-cmd.txt "STEAM_COMPAT_DATA_PATH="
+refuse_line /tmp/install-dry.txt "compatdata/12210"
+refuse_line /tmp/install-cmd.txt "compatdata/12210"
 require_line /tmp/install-cmd.txt "STEAM_COMPAT_CLIENT_INSTALL_PATH="
 refuse_line /tmp/install-cmd.txt "PROTON_NO_FSYNC"
 refuse_line /tmp/install-cmd.txt "PROTON_NO_ESYNC"
@@ -241,7 +245,7 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location("exe_version", "scripts/exe_version.py")
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-programs = Path(sys.argv[1]) / "media/SR256/steamapps/compatdata/12210/pfx/drive_c/Program Files/GTA Connected"
+programs = Path(sys.argv[1]) / "media/SR256/gtac/prefix/pfx/drive_c/Program Files/GTA Connected"
 programs.mkdir(parents=True)
 (programs / "Launcher.exe").write_bytes(mod.build_pe("PE32", (1, 10, 2, 0)))
 PY
@@ -257,7 +261,7 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location("exe_version", "scripts/exe_version.py")
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-install = Path(sys.argv[1]) / "media/SR256/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+install = Path(sys.argv[1]) / "media/SR256/gtac/prefix/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
 install.mkdir(parents=True)
 (install / "Launcher.exe").write_bytes(mod.build_pe("PE32", (1, 10, 2, 0)))
 (install / "install.manifest").write_text("ModLauncherInstaller 1\n1.10.2\n", encoding="utf-8")
@@ -270,7 +274,7 @@ require_line /tmp/install-launch.txt "nothing to install"
 require_line /tmp/install-launch.txt "install.manifest line 1: ModLauncherInstaller 1"
 require_line /tmp/install-launch.txt "installed version: 1.10.2"
 require_line /tmp/install-launch.txt "file version: 1.10.2.0"
-require_line /tmp/install-launch.txt "launch cwd: ${work}/media/SR256/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+require_line /tmp/install-launch.txt "launch cwd: ${work}/media/SR256/gtac/prefix/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
 grep '^command:' /tmp/install-launch.txt >/tmp/install-launch-cmd.txt
 require_line /tmp/install-launch-cmd.txt "Launcher.exe"
 require_line /tmp/install-launch-cmd.txt "( cd "
@@ -298,11 +302,12 @@ zpath=$(sed -n 's/^game exe windows path: //p' /tmp/install-dry.txt | head -n 1)
 [[ -n ${zpath} ]] || fail "dry-run did not print a Z: game path"
 [[ ${zpath} == Z:* ]] || fail "game path does not use the Z: drive"
 escaped=${zpath//\\/\\\\}
-mkdir -p "${work}/media/SR256/steamapps/compatdata/12210/pfx"
-cat >"${work}/media/SR256/steamapps/compatdata/12210/pfx/user.reg" <<EOF
+mkdir -p "${work}/media/SR256/gtac/prefix/pfx"
+cat >"${work}/media/SR256/gtac/prefix/pfx/user.reg" <<EOF
 WINE REGISTRY Version 2
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected] 1700000000
 "Installation Directory"="C:\\\\users\\\\steamuser\\\\AppData\\\\Local\\\\Jack's Mini Network\\\\Grand Theft Auto Connected"
+"Game"="gta:iv"
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Uninstall\\\\GTAC] 1700000000
 "DisplayVersion"="1.10.2"
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Grand Theft Auto IV] 1700000000
@@ -329,7 +334,7 @@ if [[ -e "${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)/launched" ]];
   fail "idempotent run executed Proton"
 fi
 
-printf 'GE-Proton11-11\n' >"${work}/media/SR256/steamapps/compatdata/12210/version"
+printf 'GE-Proton11-11\n' >"${work}/media/SR256/gtac/prefix/version"
 bash scripts/install-gtac-client.sh --dry-run --launch --fixture "${work}" >/tmp/install-mismatch.txt
 require_line /tmp/install-mismatch.txt "prefix version: GE-Proton11-11"
 require_line /tmp/install-mismatch.txt "warning: prefix version GE-Proton11-11 does not match Proton 11.0 (ARM64)"
@@ -374,7 +379,35 @@ if grep -q 'reg add' /tmp/install-ce.txt || grep -q 'REG_SZ' /tmp/install-ce.txt
   fail "a non-1.0.8.0 exe was given a Game EXE Path"
 fi
 
-printf '%s\n' "${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)" >"${work}/media/SR256/steamapps/compatdata/12210/config_info"
+printf '%s\n' "${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)" >"${work}/media/SR256/gtac/prefix/config_info"
 bash scripts/install-gtac-client.sh --dry-run --launch --fixture "${work}" >/tmp/install-config-info.txt
 require_line /tmp/install-config-info.txt "proton from prefix config_info: ${work}/media/SR256/steamapps/common/Proton 11.0 (ARM64)"
 require_line /tmp/install-config-info.txt "warning: prefix version GE-Proton11-11 does not match Proton 11.0 (ARM64)"
+
+# --prefix still wins, and an empty Steam compatdata folder is not the default.
+bash scripts/install-gtac-client.sh --dry-run --fixture "${work}" \
+  --prefix "${work}/custom-prefix" >/tmp/install-prefix-override.txt
+require_line /tmp/install-prefix-override.txt "prefix: ${work}/custom-prefix"
+refuse_line /tmp/install-prefix-override.txt "compatdata/12210"
+
+python3 - "${work}/media/SR256/gtac/prefix/pfx/user.reg" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+if '"Game"="gta:iv"' not in text:
+    raise SystemExit("fixture Game value missing")
+path.write_text(text.replace('"Game"="gta:iv"', '"Game"="gta:iii"'), encoding="utf-8")
+PY
+before_game=$(sha256sum -- "${work}/media/SR256/gtac/prefix/pfx/user.reg" | awk '{print $1}')
+bash scripts/install-gtac-client.sh --dry-run --fixture "${work}" >/tmp/install-game-dry.txt
+require_line /tmp/install-game-dry.txt "game differs from gta:iv: gta:iii"
+require_line /tmp/install-game-dry.txt "dry-run: would set Game=gta:iv"
+after_game=$(sha256sum -- "${work}/media/SR256/gtac/prefix/pfx/user.reg" | awk '{print $1}')
+[[ ${before_game} == "${after_game}" ]] || fail "dry-run wrote the Game registry value"
+bash scripts/install-gtac-client.sh --fixture "${work}" >/tmp/install-game.txt
+require_line /tmp/install-game.txt "game: set Game=gta:iv"
+grep -F -q '"Game"="gta:iv"' "${work}/media/SR256/gtac/prefix/pfx/user.reg" || fail "Game was not set to gta:iv"
+bash scripts/install-gtac-client.sh --fixture "${work}" >/tmp/install-game-again.txt
+require_line /tmp/install-game-again.txt "game already set: gta:iv"
+grep -F -q '"Game"="gta:iv"' "${work}/media/SR256/gtac/prefix/pfx/user.reg" || fail "second run lost Game=gta:iv"
+echo install-gtac-ok

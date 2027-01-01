@@ -35,7 +35,7 @@ build_fixture() {
     "${fix}/steam-root/steamapps/common/SteamLinuxRuntime_4-arm64" \
     "${fix}/steam-root/userdata/1000/config" \
     "${fix}/steam-root/gtaiv-1080/GTAIV" \
-    "${fix}/steam-root/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+    "${fix}/steam-root/gtac/prefix/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
   printf 'aarch64\n' >"${fix}/arch"
   printf '#!/bin/sh\nexit 0\n' >"${fix}/bin/gamescope"
   printf '#!/bin/sh\nexit 0\n' >"${fix}/bin/FEX"
@@ -70,7 +70,7 @@ fix = Path(sys.argv[1])
 if sys.argv[2] == "yes":
     exe = fix / "steam-root/gtaiv-1080/GTAIV/GTAIV.exe"
     exe.write_bytes(mod.build_pe("PE32", (1, 0, 8, 0)))
-launcher = fix / "steam-root/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected/Launcher.exe"
+launcher = fix / "steam-root/gtac/prefix/pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected/Launcher.exe"
 launcher.write_bytes(mod.build_pe("PE32", (1, 10, 2, 0)))
 manifest = launcher.parent / "install.manifest"
 manifest.write_text("ModLauncherInstaller 1\n1.10.2\n", encoding="utf-8")
@@ -80,10 +80,11 @@ PY
     exe=${fix}/steam-root/gtaiv-1080/GTAIV/GTAIV.exe
     zpath=Z:${exe//\//\\}
     escaped=${zpath//\\/\\\\}
-    cat >"${fix}/steam-root/steamapps/compatdata/12210/pfx/user.reg" <<EOF
+    cat >"${fix}/steam-root/gtac/prefix/pfx/user.reg" <<EOF
 WINE REGISTRY Version 2
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected] 1700000000
 "Installation Directory"="C:\\\\users\\\\steamuser\\\\AppData\\\\Local\\\\Jack's Mini Network\\\\Grand Theft Auto Connected"
+"Game"="gta:iv"
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Uninstall\\\\GTAC] 1700000000
 "DisplayVersion"="1.10.2"
 [Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected\\\\Grand Theft Auto IV] 1700000000
@@ -119,14 +120,18 @@ grep -F -q 'dxvk:' "${home}/dry.txt"
 grep -F -q 'inputplumber:' "${home}/dry.txt"
 grep -F -q 'step fonts: skipped (DejaVu Sans was not found' "${home}/dry.txt"
 grep -F -q 'step native-launcher: skipped (no launcher source or installed binary; set GTAC_LAUNCHER_BIN' "${home}/dry.txt"
+grep -F -q "prefix: ${fix}/steam-root/gtac/prefix" "${home}/dry.txt"
+if grep -F -q 'compatdata/12210' "${home}/dry.txt"; then
+  fail "dry-run default prefix still contains compatdata/12210"
+fi
 if [[ -e ${home}/.local/share/gtac-retroid || -e ${home}/.config/gtac-retroid/server ]]; then
   fail "dry-run wrote an install file"
 fi
 if find "${home}/.local/state" -name 'install-v1-*.log' 2>/dev/null | grep -q .; then
   fail "dry-run wrote the v1 log"
 fi
-cfg=${fix}/steam-root/steamapps/compatdata/12210/pfx/drive_c/users/steamuser/AppData/Local/Rockstar\ Games/GTA\ IV/Settings/SETTINGS.CFG
-reg=${fix}/steam-root/steamapps/compatdata/12210/pfx/user.reg
+cfg=${fix}/steam-root/gtac/prefix/pfx/drive_c/users/steamuser/AppData/Local/Rockstar\ Games/GTA\ IV/Settings/SETTINGS.CFG
+reg=${fix}/steam-root/gtac/prefix/pfx/user.reg
 if [[ -e ${cfg} ]]; then
   fail "dry-run wrote SETTINGS.CFG"
 fi
@@ -144,6 +149,7 @@ grep -F -q 'step settings: changed' "${home}/first.txt"
 grep -F -q 'step snow: changed' "${home}/first.txt"
 [[ $(sha256sum -- "${cfg}" | awk '{print $1}') == 25b36ab149dfb93f9b9516e9fc722ceaf47f2583577c66c8e92f641fe03735a4 ]] || fail "installed SETTINGS.CFG sha256"
 grep -F -q '"Enabled"=dword:00000000' "${reg}"
+grep -F -q '"Game"="gta:iv"' "${reg}"
 if [[ -e ${fix}/steam-root/gtaiv-1080/GTAIV/commandline.txt ]]; then
   fail "settings step wrote commandline.txt"
 fi

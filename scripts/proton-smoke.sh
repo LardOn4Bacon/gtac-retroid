@@ -30,7 +30,8 @@
 # 64cc040b219626dd122fbbbc965e72fec37970cad7d47e75e89020dc189c4f7f.
 # It prints "machine: I386", writes a marker, and exits 42. Success is the
 # marker file, because Proton may wrap the process exit code. The prefix
-# is a throwaway directory under the state dir, never steamapps/compatdata/12210.
+# is a throwaway directory under the state dir, never the GTAC client prefix
+# (<library>/gtac/prefix) and never steamapps/compatdata/12210.
 #
 # On 2026-12-14 a manual command with waitforexitandrun substituted ran on
 # the Pocket 6 (exit 42, marker written, about 8 seconds). This script's
@@ -67,7 +68,7 @@ good marker exits 0 without launching again.
 --prefix DIR   Throwaway STEAM_COMPAT_DATA_PATH. The default is
                $XDG_STATE_HOME/gtac-retroid/smoke-prefix, or
                ~/.local/state/gtac-retroid/smoke-prefix.
-               Refuses steamapps/compatdata/12210.
+               Refuses steamapps/compatdata/12210 and <library>/gtac/prefix.
 --exe PATH     PE to run. The default is src/smoke/smoke-i686.exe.
 --force        Launch again even when the marker is already good.
 --dry-run      Print the command and perform none. Does not write the log.
@@ -465,6 +466,10 @@ ps_refuse_game_prefix() {
   case ${prefix} in
     */steamapps/compatdata/12210 | */steamapps/compatdata/12210/)
       printf 'refusing the app 12210 prefix for the smoke test: %s\n' "${prefix}" >&2
+      return 1
+      ;;
+    */gtac/prefix | */gtac/prefix/)
+      printf 'refusing the GTAC client prefix for the smoke test: %s\n' "${prefix}" >&2
       return 1
       ;;
   esac

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the official GTA Connected client into Steam's app 12210 prefix.
+# Install the official GTA Connected client into the Steam-independent GTAC prefix.
 #
 # The only download is the client link on https://gtaconnected.com/downloads/
 # as fetched 2026-12-14:
@@ -45,8 +45,9 @@
 # version. The launcher opens only when its working directory is that
 # folder. The game path is HKCU\...\Grand Theft Auto IV "Game EXE Path"
 # in pfx/user.reg. The install also writes Uninstall\GTAC DisplayVersion.
-# The 12210 prefix version file named GE-Proton11-11. A different Proton
-# logs an upgrade and continues.
+# The 2026-12-14 prefix version file named GE-Proton11-11. A different Proton
+# logs an upgrade and continues. The default prefix is now
+# <library>/gtac/prefix, not steamapps/compatdata/12210.
 #
 # Device behavior of this revision: untested.
 
@@ -55,6 +56,8 @@ set -euo pipefail
 script_dir=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/proton-smoke.sh
 source "${script_dir}/proton-smoke.sh"
+# shellcheck source=scripts/gtac-session.sh
+source "${script_dir}/gtac-session.sh"
 
 CLIENT_URL=https://gtaconnected.com/downloads/client/GTAC-Setup.zip
 CLIENT_PAGE_VERSION=1.10.2
@@ -84,8 +87,11 @@ gtac_game_exe=""
 gtac_display_version=""
 gtac_game_exe_path=""
 gtac_reg_install_dir=""
+gtac_reg_game=""
 GTAC_INSTALL_REL="pfx/drive_c/users/steamuser/AppData/Local/Jack's Mini Network/Grand Theft Auto Connected"
+GTAC_ROOT_KEY='HKCU\Software\Jack'\''s Mini Network\Grand Theft Auto Connected'
 GTAC_GAME_KEY='HKCU\Software\Jack'\''s Mini Network\Grand Theft Auto Connected\Grand Theft Auto IV'
+GTAC_GAME_VALUE=gta:iv
 
 usage() {
   cat <<EOF
@@ -94,13 +100,13 @@ usage: install-gtac-client.sh [--dry-run] [--fixture DIR] [--proton DIR] [--pref
        [--check-url URL] [--classify FILE]
 
 Download the pinned GTA Connected ${CLIENT_PAGE_VERSION} online installer from
-${ALLOWED_HOST} and run it in the app ${APP_ID} Proton prefix. A prefix that
-already contains Launcher.exe is left alone. --reinstall runs the installer
-again. --launch starts Launcher.exe with the same Proton selection as
-scripts/proton-smoke.sh.
+${ALLOWED_HOST} and run it in the Steam-independent GTAC Proton prefix
+(<library>/gtac/prefix). A prefix that already contains Launcher.exe is left
+alone. --reinstall runs the installer again. --launch starts Launcher.exe
+with the same Proton selection as scripts/proton-smoke.sh.
 
 --dry-run    Print the download and the Proton command. Perform neither.
---prefix DIR Use this prefix instead of steamapps/compatdata/${APP_ID}.
+--prefix DIR Use this prefix instead of <library>/gtac/prefix.
 --proton DIR Passed through to the Proton selection.
 --gui        Do not pass a silent switch. The installer window has to be
              completed by hand. Use this if /silent does not leave a
@@ -291,28 +297,32 @@ gtac_fill_switches() {
   esac
 }
 
+# Default prefix is <library>/gtac/prefix. steamapps/compatdata/12210 is not
+# selected, even when Steam recreates that folder empty.
 gtac_find_prefix() {
   local home=$1
-  local lib root
+  local lib
   if [[ -n ${prefix_arg} ]]; then
     printf '%s\n' "${prefix_arg}"
     return 0
   fi
+  if [[ -n ${GTAC_PFX:-} ]]; then
+    printf '%s\n' "${GTAC_PFX}"
+    return 0
+  fi
   while IFS= read -r lib; do
     [[ -n ${lib} ]] || continue
-    if [[ -d ${lib}/steamapps/compatdata/${APP_ID} ]]; then
-      printf '%s\n' "${lib}/steamapps/compatdata/${APP_ID}"
+    if [[ -e ${lib}/gtaiv-1080/GTAIV ]]; then
+      gtac_prefix_for_library "${lib}"
       return 0
     fi
   done < <(ps_libraries "${home}")
-  while IFS= read -r root; do
-    [[ -n ${root} ]] || continue
-    if [[ -d ${root}/steamapps/compatdata/${APP_ID} ]]; then
-      printf '%s\n' "${root}/steamapps/compatdata/${APP_ID}"
-      return 0
-    fi
-  done < <(ps_steam_roots "${home}")
-  return 1
+  while IFS= read -r lib; do
+    [[ -n ${lib} ]] || continue
+    gtac_prefix_for_library "${lib}"
+    return 0
+  done < <(ps_libraries "${home}")
+  gtac_prefix_for_library "$(gtac_default_library)"
 }
 
 gtac_find_manifest() {
@@ -462,10 +472,12 @@ gtac_load_user_reg() {
   gtac_display_version=""
   gtac_game_exe_path=""
   gtac_reg_install_dir=""
+  gtac_reg_game=""
   if [[ ! -f ${reg} ]]; then
     printf 'user.reg DisplayVersion: none\n'
     printf 'user.reg Game EXE Path: none\n'
     printf 'user.reg Installation Directory: none\n'
+    printf 'user.reg Game: none\n'
     return 0
   fi
   while IFS=$'\t' read -r key val; do
@@ -473,6 +485,7 @@ gtac_load_user_reg() {
       display_version) gtac_display_version=${val} ;;
       game_exe_path) gtac_game_exe_path=${val} ;;
       installation_directory) gtac_reg_install_dir=${val} ;;
+      game) gtac_reg_game=${val} ;;
     esac
   done < <(python3 - "${reg}" <<'PY'
 import sys
@@ -491,6 +504,7 @@ section = ""
 display = ""
 game = ""
 install_dir = ""
+selected = ""
 for line in text.splitlines():
     line = line.strip()
     if line.startswith("[") and "]" in line:
@@ -511,15 +525,19 @@ for line in text.splitlines():
         game = value
     if folded.endswith("\\grand theft auto connected") and name == "Installation Directory":
         install_dir = value
+    if folded.endswith("\\grand theft auto connected") and name == "Game":
+        selected = value
 
 sys.stdout.write("display_version\t%s\n" % display)
 sys.stdout.write("game_exe_path\t%s\n" % game)
 sys.stdout.write("installation_directory\t%s\n" % install_dir)
+sys.stdout.write("game\t%s\n" % selected)
 PY
 )
   printf 'user.reg DisplayVersion: %s\n' "${gtac_display_version:-none}"
   printf 'user.reg Game EXE Path: %s\n' "${gtac_game_exe_path:-none}"
   printf 'user.reg Installation Directory: %s\n' "${gtac_reg_install_dir:-none}"
+  printf 'user.reg Game: %s\n' "${gtac_reg_game:-none}"
 }
 
 gtac_paths_match() {
@@ -571,6 +589,139 @@ gtac_set_game_exe() {
   ps_verb=${saved}
   ps_workdir=""
   return "${rc}"
+}
+
+# A fresh client install defaulted the launcher to GTA III. Write Game=gta:iv
+# in pfx/user.reg so a second run is a no-op and --dry-run writes nothing.
+gtac_set_game() {
+  local prefix=$1
+  local reg=${prefix}/pfx/user.reg
+  local status current=""
+  if [[ -f ${reg} ]]; then
+    current=$(python3 - "${reg}" <<'PY'
+import sys
+
+path = sys.argv[1]
+raw = open(path, "rb").read()
+if raw.startswith(b"\xff\xfe"):
+    text = raw.decode("utf-16le", errors="replace")
+else:
+    text = raw.decode("utf-8", errors="replace")
+
+section = ""
+selected = ""
+for line in text.splitlines():
+    line = line.strip()
+    if line.startswith("[") and "]" in line:
+        section = line[1:line.index("]")].replace("\\\\", "\\")
+        continue
+    if "=" not in line or not line.startswith('"'):
+        continue
+    name, rest = line.split("=", 1)
+    name = name.strip().strip('"')
+    if rest.startswith('"') and rest.endswith('"') and len(rest) >= 2:
+        value = rest[1:-1].replace("\\\\", "\\")
+    else:
+        value = rest
+    if section.lower().endswith("\\grand theft auto connected") and name == "Game":
+        selected = value
+sys.stdout.write(selected)
+PY
+)
+  else
+    current=${gtac_reg_game}
+  fi
+  if [[ ${current} == "${GTAC_GAME_VALUE}" ]]; then
+    printf 'game already set: %s\n' "${GTAC_GAME_VALUE}"
+    return 0
+  fi
+  if [[ -n ${current} ]]; then
+    printf 'game differs from %s: %s\n' "${GTAC_GAME_VALUE}" "${current}"
+  fi
+  if [[ ${dry_run} -eq 1 ]]; then
+    printf 'dry-run: would set Game=%s under %s\n' "${GTAC_GAME_VALUE}" "${GTAC_ROOT_KEY}"
+    return 0
+  fi
+  if [[ ! -f ${reg} ]]; then
+    printf 'game: user.reg is missing, Game was not set\n'
+    return 0
+  fi
+  status=$(python3 - "${reg}" "${GTAC_GAME_VALUE}" <<'PY'
+import pathlib
+import sys
+import time
+
+path = pathlib.Path(sys.argv[1])
+want = sys.argv[2]
+raw = path.read_bytes()
+if raw.startswith(b"\xff\xfe"):
+    text = raw.decode("utf-16le", errors="replace")
+    encoding = "utf-16le"
+else:
+    text = raw.decode("utf-8", errors="replace")
+    encoding = "utf-8"
+
+nl = "\r\n" if "\r\n" in text else "\n"
+had_final = text.endswith("\n")
+lines = text.splitlines()
+header = "[Software\\\\Jack's Mini Network\\\\Grand Theft Auto Connected]"
+header_at = None
+for i, line in enumerate(lines):
+    if line.startswith(header):
+        rest = line[len(header):]
+        if rest == "" or (rest.startswith(" ") and rest[1:].isdigit()):
+            header_at = i
+            break
+
+def game_value(line):
+    prefix = '"Game"="'
+    if not line.startswith(prefix) or not line.endswith('"') or len(line) < len(prefix) + 1:
+        return None
+    return line[len(prefix):-1].replace("\\\\", "\\")
+
+if header_at is None:
+    if lines and lines[-1] == "":
+        lines = lines[:-1]
+    lines.append(header + " " + str(int(time.time())))
+    lines.append('"Game"="%s"' % want)
+else:
+    end = header_at + 1
+    value_at = None
+    while end < len(lines) and not lines[end].startswith("["):
+        if game_value(lines[end]) is not None:
+            value_at = end
+            break
+        end += 1
+    if value_at is None:
+        lines.insert(end, '"Game"="%s"' % want)
+    elif game_value(lines[value_at]) == want:
+        print("unchanged")
+        raise SystemExit(0)
+    else:
+        lines[value_at] = '"Game"="%s"' % want
+
+body = nl.join(lines)
+if had_final:
+    body += nl
+if encoding == "utf-16le":
+    path.write_bytes(body.encode("utf-16le"))
+else:
+    path.write_bytes(body.encode("utf-8"))
+print("change")
+PY
+)
+  if [[ ${status} == change ]]; then
+    printf 'game: set Game=%s\n' "${GTAC_GAME_VALUE}"
+    gtac_reg_game=${GTAC_GAME_VALUE}
+    return 0
+  fi
+  if [[ ${status} == unchanged ]]; then
+    printf 'game already set: %s\n' "${GTAC_GAME_VALUE}"
+    gtac_reg_game=${GTAC_GAME_VALUE}
+    return 0
+  fi
+  printf 'game: apply returned %s\n' "${status}" >&2
+  return 1
 }
 
 gtac_session_env() {
@@ -750,14 +901,11 @@ gtac_main_body() {
   printf 'official host: %s\n' "${ALLOWED_HOST}"
   printf 'opt-in flags are off unless requested: --no-fsync, --no-esync, --availablevidmem\n'
   printf 'display defaults: WAYLAND_DISPLAY=wayland-1 and DISPLAY=:0 are the 2026-12-14 SSH session, used only when those variables are unset. XDG_RUNTIME_DIR comes from id -u.\n'
-  if ! prefix=$(gtac_find_prefix "${home}"); then
-    printf 'app %s prefix not found. Pass --prefix, or launch the game once in Steam so it creates steamapps/compatdata/%s.\n' "${APP_ID}" "${APP_ID}" >&2
-    return 1
-  fi
+  prefix=$(gtac_find_prefix "${home}")
   printf 'prefix: %s\n' "${prefix}"
   if [[ ${dry_run} -eq 0 && ! -d ${prefix} ]]; then
-    printf 'prefix does not exist: %s\n' "${prefix}" >&2
-    return 1
+    mkdir -p -- "${prefix}"
+    printf 'created prefix: %s\n' "${prefix}"
   fi
   if [[ ${dry_run} -eq 1 && ! -d ${prefix} ]]; then
     printf 'dry-run: prefix does not exist yet: %s\n' "${prefix}"
@@ -865,6 +1013,7 @@ gtac_main_body() {
   fi
 
   gtac_set_game_exe "${home}" "${prefix}" || return 1
+  gtac_set_game "${prefix}" || return 1
 
   if [[ ${do_launch} -eq 1 ]]; then
     if [[ -z ${launcher} || -z ${install_dir} ]]; then
